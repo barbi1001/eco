@@ -10,6 +10,7 @@
 import { mountHome } from './home.js';
 import { mountCategory } from './category.js';
 import { mountProduct } from './product.js';
+import { renderBooth } from './booth.js';
 import { HOME, CATEGORY, PRODUCT, VIEW_SLOPE, cameraDistance } from './layouts.js';
 
 /** Names, prices and photos come from the shop's data, so the pages draw those in HTML. */
@@ -55,7 +56,8 @@ export async function renderStills(quality = 0.74) {
 }
 
 export async function downloadStills() {
-	for (const [name, href] of Object.entries(await renderStills())) {
+	const pictures = { ...(await renderStills()), ...(await renderBooth()) };
+	for (const [name, href] of Object.entries(pictures)) {
 		const download = name.split('/').pop();
 		Object.assign(document.createElement('a'), { download, href }).click();
 	}

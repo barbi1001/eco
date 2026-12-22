@@ -7,8 +7,7 @@
 	import ItemPage from '$lib/comonents/item/ItemPage.svelte';
 	import ProductWindow from '$lib/comonents/shop/ProductWindow.svelte';
 	import { photoOf } from '$lib/comonents/shop/shop.js';
-	import Carta from '$lib/comonents/carta.svelte';
-	import { DialogOverlay, DialogContent } from 'svelte-accessible-dialog';
+	import OrderForm from '$lib/comonents/shop/OrderForm.svelte';
 	import WhatsappButton from '$lib/comonents/whatsappButton.svelte';
 	import { products, cart } from '$lib/stores/cart.js';
 
@@ -50,63 +49,42 @@
 
 	let prod = $state({});
 
-	function addToCart(event) {
-		const product = event.pr;
-		for (let item of $cart) {
-			if (item.id === product) {
-				item.quantity += 1;
-				$cart = $cart;
-				return;
-			}
-		}
-		$cart = [...$cart, prod];
-
-		console.log($cart, prod);
+	/** פותח את טופס ההזמנה. תכשיט שכבר נמצא בהזמנה לא נוסף שוב, כי את הכמות משנים בטופס עצמו. */
+	function addToCart() {
+		if (!$cart.some((item) => item.id === prod.id)) $cart = [...$cart, { ...prod }];
 		open();
 	}
 
-	let isOpen = $state();
+	let isOpen = $state(false);
 	const open = () => {
 		isOpen = true;
 	};
-	async function closed(event) {
-		// carta.svelte קורא onclose עם אובייקט שטוח: {name, phone, total, email, cart}
-		let name = event.name;
-		let datar = { name: `${name}`, phone: event.phone, total: event.total, email: event.email, cart: event.cart };
-		fetch(`/api/teleg`, {
-			method: 'POST', // or 'PUT'
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify(datar)
-		})
-			.then((response) => response)
-			.then((data) => {
-				console.log('Success:', data);
-			})
-			.catch((error) => {
-				console.error('Error:', error);
-			});
-		fetch(`/api/mail`, {
-			method: 'POST', // or 'PUT'
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify(datar)
-		})
-			.then((response) => response)
-			.then((data) => {
-				console.log('Success:', data);
-				isOpen = false;
-			})
-			.catch((error) => {
-				console.error('Error:', error);
-			});
-	}
 	const close = () => {
 		isOpen = false;
-		//get name from event timout to show goodby msg
 	};
+	/** שולח לשרת של האתר, ומחזיר אם זה הצליח. כישלון כאן לא נוגע בהזמנה, שכבר נשמרה. */
+	async function tell(path, message) {
+		try {
+			const response = await fetch(path, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(message)
+			});
+			if (!response.ok) throw new Error(`status ${response.status}`);
+			return true;
+		} catch (error) {
+			console.error(`${path} did not send the notification`, error);
+			return false;
+		}
+	}
+	/**
+	 * ההזמנה כבר שמורה ב-Strapi; כאן מודיעים עליה לברבי בטלגרם, ולמי שהשאירה כתובת שולחים
+	 * אישור במייל. מחזיר אם האישור נשלח.
+	 */
+	async function notify({ items, ...order }) {
+		tell('/api/teleg', order);
+		return order.email ? tell('/api/mail', { name: order.name, email: order.email, items }) : false;
+	}
 	run(() => {
 		id = data.id;
 	});
@@ -173,13 +151,9 @@
 	canonical="https://barbracha.vercel.app/{$page.params.category}/{data.id}"
 />
 
-<DialogOverlay class="over" {isOpen} onDismiss={close}>
-	<DialogContent aria-label="form" class="content">
-		<div class="tofes" dir="rtl">
-			<Carta onclose={closed} />
-		</div>
-	</DialogContent>
-</DialogOverlay>
+{#if isOpen}
+	<OrderForm onclose={close} onordered={notify} />
+{/if}
 
 <div class="viewToggle" class:besideCard={viewMode === 'classic'} dir="rtl">
 	<button type="button" class="toggleBtn" onclick={toggleView}>
@@ -226,7 +200,7 @@
 				back="/{$page.params.category}"
 				{related}
 				{ordered}
-				onbuy={() => addToCart({ pr: data.pdata.data.id })}
+				onbuy={addToCart}
 				onfinish={open}
 			/>
 		{/key}
@@ -266,15 +240,5 @@
 	}
 	.fullwidth {
 		width: 100%;
-	}
-	:global([data-svelte-dialog-content].content) {
-		width: min(92vw, 480px);
-		max-height: 85dvh;
-		overflow-y: auto;
-		border-radius: 1rem;
-		z-index: 222;
-	}
-	:global([data-svelte-dialog-overlay].over) {
-		z-index: 222;
 	}
 </style>
