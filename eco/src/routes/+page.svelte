@@ -1,77 +1,33 @@
-
-
 <script>
-  import { PUBLIC_STRAPI_URL } from '$lib/config/strapi';
-  import { Head } from 'svead';
-  import { fly } from 'svelte/transition'
-  import { bounceOut } from 'svelte/easing'
-  import { onMount } from "svelte";
-  import datax from '$lib/data/fruntpage.json'
-   let shopsi = $state(datax)
+	import { onMount } from 'svelte';
+	import { Head } from 'svead';
+	import { PUBLIC_STRAPI_URL } from '$lib/config/strapi';
+	import HomeFront from '$lib/comonents/home/HomeFront.svelte';
+	import fallback from '$lib/data/fruntpage.json';
 
-  onMount(async () =>{
-    shopsi = datax
-    await
-    fetch(`${PUBLIC_STRAPI_URL}/api/categories?populate=%2A`)
-  .then(response => response.json())
-  .then(data => {
-		console.log(data);
-    shopsi = data
+	const pages = [
+		{ name: 'סדנאות', href: '/sadnaot', cta: 'כניסה לסדנאות' },
+		{ name: 'צרי עיצוב משלך', href: '/tachshit-ishi', cta: 'צרי עיצוב משלך' }
+	];
+	const fromCategory = ({ id, attributes }) => {
+		const name = attributes?.name?.trim();
+		return name ? [{ name, href: `/${id}`, cta: `כניסה ל${name}` }] : [];
+	};
 
-  }).catch(error => {
-    console.log(error);
-  })
-})
-import { goto } from "$app/navigation";
-import Desc from '$lib/comonents/desctopfront.svelte'
-import Mobi from '$lib/comonents/mobilefront.svelte'
-import ClientOnly from '$lib/components/ClientOnly.svelte'
+	let categories = $state([]);
+	const items = $derived([...pages, ...categories.flatMap(fromCategory)]);
 
-let doori = true
-	const carouselPhotos = [
-		'https://res.cloudinary.com/barb1/image/upload/v1641771584/%D7%91%D7%A8%D7%91%D7%99_4_zvtv3p.gif',
-		'https://res.cloudinary.com/barb1/image/upload/v1641771587/%D7%91%D7%A8%D7%91%D7%99_3_srzbj7.gif',
-		'https://res.cloudinary.com/barb1/image/upload/v1641771584/%D7%91%D7%A8%D7%91%D7%99_2_owj5x1.gif'
-	]
-	
-
-	let firstIndex = 0
-let i = 0
-function categorynext (){
-        console.log("click",i)
-        if (i + 1 < shopsi.data.length){
-                i += 1
-        } else{
-                i = 0
-        }
-}
-function categoryback (){
-        console.log("click",i)
-        if (i == 0){
-            i = shopsi.data.length - 1              
-        } else{
-            i -= 1
-        }
-}
-    setInterval(() => {
-        if (firstIndex < 4){
-  firstIndex = (firstIndex + 1) % carouselPhotos.length
-	} else {
-         firstIndex = 0
-    }
-  }, 2700)
-
-  let papistati = "matrix(0.37516528368, 0, 0, 0.360194295645, 653.193664550781, 639.331970214844)"
-  let papistati2 = "matrix(0.375165373087, 0, 0, 0.360194295645, 877.636596679688, 639.331970214844)"
-
-
-
-let w = $state(0)
-let h = $state(0);
-  
-
+	onMount(async () => {
+		try {
+			const response = await fetch(`${PUBLIC_STRAPI_URL}/api/categories?populate=%2A`);
+			if (!response.ok) throw new Error(`Strapi answered ${response.status}`);
+			categories = (await response.json()).data;
+		} catch (error) {
+			console.error('Categories could not be loaded, using the saved list', error);
+			categories = fallback.data;
+		}
+	});
 </script>
-
 
 <Head
 	title="BarB | עיצוב אישי ואומנות בטבריה – סדנאות תכשיטים בצפון ישראל"
@@ -79,7 +35,8 @@ let h = $state(0);
 	canonical="https://barbracha.vercel.app/"
 	openGraph={{
 		title: 'BarB | עיצוב אישי ואומנות בטבריה – סדנאות תכשיטים צפון ישראל',
-		description: 'סטודיו לעיצוב אישי ואומנות בטבריה. סדנאות יצירת תכשיטים בעבודת יד עם נוף לכינרת. הצטרפי לחוויה יצירתית ייחודית בצפון ישראל.',
+		description:
+			'סטודיו לעיצוב אישי ואומנות בטבריה. סדנאות יצירת תכשיטים בעבודת יד עם נוף לכינרת. הצטרפי לחוויה יצירתית ייחודית בצפון ישראל.',
 		url: 'https://barbracha.vercel.app/',
 		siteName: 'BarB עיצוב אישי ואומנותי',
 		image: {
@@ -91,79 +48,4 @@ let h = $state(0);
 	}}
 />
 
-<div  class="r" bind:clientWidth="{w}" bind:clientHeight="{h}">
-  {#if w > 650}
-  <div in:fly|global="{{y: -h, duration: 5000, easing : bounceOut}}" out:fly|global="{{y: h, duration: 5000, easing : bounceOut}}" >
-        <ClientOnly>
-          <Desc {shopsi}/>
-        </ClientOnly>
-  </div>
- <!--
-<img  src={carouselPhotos[firstIndex]} alt="barbi" title="מזל טוב" />
-
-<button on:click={()=> goto("./rikma")}  class="bg-red-400 bt rounded-full p-2 text-yellow-400 hover:scale-125 hover:bg-yellow-400 hover:text-red-400">להזמנת רקמה</button>
--->
-{:else if w < 650 && w > 0}
-<ClientOnly>
-  <Mobi {shopsi}/>
-</ClientOnly>
-{/if}
-</div>
-<style>
-/*.r{
-    display: none;    
-}
-.mb{
-        display:unset;
-        height: 100vh;
-        width: 100vw;
-        justify-content: center;
-        align-items: center;
-        background-color: #ff83a8;
-    }
-    .grid{
-        display:grid;
-        height: 100vh;
-        width: 100vw;
-        justify-content: center;
-        align-items: center;
-        background-color: #ff83a8;
-    }
-@media (min-width: 650px){    */    
-    .r{
-        height: 100vh;
-        width: 100vw;
-        display: grid;
-        justify-content: center;
-        align-items: center;
-        background-color: #ff83a8;
-    }
-  /*  .mb{
-        display:none;
-    }
-}*/
-    .bt{
-      position: absolute;
-      left: 50%;
-      transform: translate(-50%,-50%);
-      top: 90%;
-    }
- 
-    /* ----------------------------------------------
-  Generated by AnimatiSS
-  Licensed under FreeBSD License
-  URL: https://xsgames.co/animatiss
-  Twitter: @xsgames_
-----------------------------------------------
-
-.doori:hover{animation:wobble-horizontal-bottom 5s linear both}
- @keyframes wobble-horizontal-bottom{0%,100%{transform:translateX(0);transform-origin:50% 50%}15%{transform:translateX(-30px) rotate(-6deg)}30%{transform:translateX(15px) rotate(6deg)}45%{transform:translateX(-15px) rotate(-3.6deg)}60%{transform:translateX(9px) rotate(2.4deg)}75%{transform:translateX(-6px) rotate(-1.2deg)}}
- *//* ----------------------------------------------
-  Generated by AnimatiSS
-  Licensed under FreeBSD License
-  URL: https://xsgames.co/animatiss
-  Twitter: @xsgames_
----------------------------------------------- */
-
-.wobble-horizontal-bottom{animation:wobble-horizontal-bottom .8s linear both} @keyframes wobble-horizontal-bottom{0%,100%{transform:translateX(0);transform-origin:50% 50%}15%{transform:translateX(-30px) rotate(-6deg)}30%{transform:translateX(15px) rotate(6deg)}45%{transform:translateX(-15px) rotate(-3.6deg)}60%{transform:translateX(9px) rotate(2.4deg)}75%{transform:translateX(-6px) rotate(-1.2deg)}}
-</style>
+<HomeFront {items} />

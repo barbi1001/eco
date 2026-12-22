@@ -1,75 +1,28 @@
+<script>
+	import { Head } from 'svead';
+	import CategoryRoom from '$lib/comonents/shop/CategoryRoom.svelte';
+	import { photoOf } from '$lib/comonents/shop/shop.js';
 
-  <script>
-  import { PUBLIC_STRAPI_URL } from '$lib/config/strapi';
-  import { run } from 'svelte/legacy';
+	let { data } = $props();
 
-
-      import { fade } from 'svelte/transition'
-
-    let id = $state(1);
-  import datax from '$lib/data/tachshi.json'
-  function getshop (){
-    console.log(data)
-    let shopsi
-  if (id == 1){
-    shopsi = datax
-    console.log(shopsi)
-    }
-    return shopsi
-}
-
- 
-  
-    import Desk from '$lib/comonents/deskcatego.svelte'
-      import Mobile from '$lib/comonents/mobilecatego.svelte'
-  /** @type {{data: any}} */
-  let { data } = $props();
-      let urlx = `${PUBLIC_STRAPI_URL}/api/`;
-
-
-
-
-
-    run(() => {
-    (id = data.data);
-  });
-    let w = $state(0);
-  
-    let h = $state(0);
-  
+	const category = $derived(data.category);
+	const name = $derived(category.attributes.name?.trim() || 'תכשיטים');
+	const pieces = $derived(
+		(category.attributes.items?.data ?? []).map(({ id, attributes }) => ({
+			name: attributes.name?.trim() || name,
+			href: `/${category.id}/${id}`,
+			price: attributes.price,
+			photo: photoOf(attributes.img1?.data)
+		}))
+	);
 </script>
 
+<Head
+	title="{name} | BarB עיצוב אישי ואומנות בטבריה"
+	description="{name} בעבודת יד ובהתאמה אישית מהסטודיו של ברבי בטבריה."
+	canonical="https://barbracha.vercel.app/{category.id}"
+/>
 
-<div class="r" bind:clientWidth="{w}" bind:clientHeight="{h}">
-  {#if data.fulfild}
-  {#if w > 650}
-  <div in:fade|global="{{ duration: 9000}}"  bind:clientHeight="{h}">
-
-<Desk shopsi={data.shopsi}/>
-  </div>
-{:else if w <= 650 && w>0}
-<Mobile shopsi={data.shopsi}/>
-{/if}
-{/if}
-
-</div>
-
-   <!--{#key shopsi}
-    <ul>
-    {#each shopsi.data.attributes.items.data as ite}
-        <li> <h1>{ite.attributes.name}</h1></li>
-
-    {/each}
-    </ul>
-    {/key}-->
-<style>
-    .r{
-        height: 100vh;
-        width: 100vw;
-        display: grid;
-        justify-content: center;
-        align-items: center;
-        background-color: #ff83a8;
-    }
-
-</style>
+{#key category.id}
+	<CategoryRoom {name} {pieces} />
+{/key}
