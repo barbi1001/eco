@@ -49,6 +49,7 @@ export function spring(value, stiffness = 60, damping = 11) {
  * @property {HTMLElement} [host]  element whose pointer movement drives the scene
  * @property {HTMLElement} [dock]  page controls along the bottom; the view is framed above them
  * @property {(name: string) => void} [onHit]  a named object was clicked
+ * @property {(name: string) => string} [cursor]  the CSS cursor over a named object
  * @property {(dx: number, done: boolean) => void} [onDrag]  sideways movement since the press
  * @property {() => void} [onLost]  the browser took the WebGL context away
  * @property {boolean} [transparent]  no background, for cutting parts out in `poster.js`
@@ -63,7 +64,7 @@ export function spring(value, stiffness = 60, damping = 11) {
 export async function createStage(
 	canvas,
 	build,
-	{ host = canvas, dock, onHit, onDrag, onLost, transparent = false } = {}
+	{ host = canvas, dock, onHit, cursor = () => 'pointer', onDrag, onLost, transparent = false } = {}
 ) {
 	let renderer;
 	try {
@@ -274,7 +275,8 @@ export async function createStage(
 			}
 			if (event.pointerType === 'touch' || event.timeStamp - lastHover < 90) return;
 			lastHover = event.timeStamp;
-			canvas.style.cursor = nameAt(event) ? 'pointer' : '';
+			const name = nameAt(event);
+			canvas.style.cursor = name && cursor(name);
 		},
 		pointerdown(event) {
 			press = { x: event.clientX, y: event.clientY, dragged: false };

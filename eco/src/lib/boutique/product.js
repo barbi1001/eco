@@ -66,6 +66,7 @@ function photoCube(M, size) {
 		const face = new THREE.Group();
 		const pane = picture(square, half * 2, half * 2);
 		pane.position.z = size / 2 + 0.012;
+		pane.name = `side ${side}`;
 		face.rotation.set(...turn, 0);
 		face.add(pane);
 		cube.add(face);
@@ -226,12 +227,14 @@ function priceBalloon(M, D, price) {
  *   photos?: { src: string, video?: string }[],
  *   index?: number,
  *   price?: string,
- *   onPhoto?: (index: number) => void
- * }} options  `onPhoto` reports that the visitor turned the cube by hand
+ *   onPhoto?: (index: number) => void,
+ *   onHit?: (name: 'buy' | 'cube', index: number) => void
+ * }} options  `onPhoto` reports that the visitor turned the cube by hand; `onHit` gets the
+ *   photo that was pressed, which can also be the one on the side
  */
 export async function mountProduct(
 	canvas,
-	{ tall = false, photos = [], index = 0, price = '', onPhoto, ...options } = {}
+	{ tall = false, photos = [], index = 0, price = '', onPhoto, onHit, ...options } = {}
 ) {
 	const D = tall ? PRODUCT.tall : PRODUCT.wide;
 	const springs = { turn: spring(D.cube.turn, 34, 9), press: spring(0, 220, 14) };
@@ -344,6 +347,11 @@ export async function mountProduct(
 		},
 		{
 			...options,
+			cursor: (name) => (name === 'buy' ? 'pointer' : 'zoom-in'),
+			onHit(name) {
+				const pressed = sides.find((pane) => pane.name === name)?.userData.photo;
+				onHit?.(name === 'buy' ? 'buy' : 'cube', pressed ? photos.indexOf(pressed) : index);
+			},
 			onDrag(dx, done) {
 				if (count < 2) return;
 				if (!done) {

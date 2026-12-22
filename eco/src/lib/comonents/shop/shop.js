@@ -6,23 +6,32 @@ export const whatsapp = (text) =>
 
 /**
  * The files to show for one Strapi media entry: a middle-sized photo and a small one,
- * or, for a video, the video and the still image Cloudinary makes from it.
+ * or, for a video, the video and the still image Cloudinary makes from it. `full` is
+ * the sharp photo for looking at it up close.
  *
- * @returns {{ src: string, thumb: string, video?: string } | null}
+ * @returns {{ src: string, thumb: string, full: string, video?: string } | null}
  */
 export function photoOf(media) {
 	const file = media?.attributes;
 	if (!file?.url) return null;
 	if (file.mime?.startsWith('video/')) {
 		const poster = file.url.replace(/\.\w+$/, '.jpg');
-		return { src: poster, thumb: poster, video: file.url };
+		return { src: poster, thumb: poster, full: poster, video: file.url };
 	}
 	const { medium, small, thumbnail } = file.formats ?? {};
 	return {
 		src: medium?.url ?? file.url,
-		thumb: thumbnail?.url ?? small?.url ?? file.url
+		thumb: thumbnail?.url ?? small?.url ?? file.url,
+		full: sharpest(file.url)
 	};
 }
+
+/** The originals weigh up to 3MB; at this size, a fifth of that shows every bead as well. */
+const sharpest = (url) =>
+	url.replace(
+		/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v\d)/,
+		'$1c_limit,w_2400,q_auto,f_auto/'
+	);
 
 /**
  * The CSS font size, in scene units, that looks like the raised letters of a sign. The

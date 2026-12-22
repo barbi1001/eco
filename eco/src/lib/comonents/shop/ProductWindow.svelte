@@ -5,6 +5,8 @@
 	import Still from './Still.svelte';
 	import At from './At.svelte';
 	import WhatsappIcon from './WhatsappIcon.svelte';
+	import PhotoZoom from './PhotoZoom.svelte';
+	import ZoomButton from './ZoomButton.svelte';
 	import { whatsapp } from './shop.js';
 	import windowWide from '$lib/img/shop/product-wide.webp';
 	import windowTall from '$lib/img/shop/product-tall.webp';
@@ -44,6 +46,8 @@
 	let index = $state(0);
 	let flat = $state(false);
 	let scene = $state.raw(null);
+	/** the photo that is looked at up close */
+	let zoomed = $state(null);
 	const shown = $derived(photos[index]);
 	const second = $derived(photos.length > 1 ? photos[(index + 1) % photos.length] : null);
 
@@ -68,6 +72,14 @@
 		scene?.press();
 		onbuy();
 	}
+	function hit(part, photo) {
+		if (part === 'buy') buy();
+		else if (photos.length) zoomed = photo;
+	}
+	function endZoom(last) {
+		zoomed = null;
+		if (last !== index) show(last);
+	}
 
 	/** One side of the cube; `quarter` 1 is the side to the right of the front. */
 	const face = (quarter) => (D) => {
@@ -80,6 +92,18 @@
 			w: D.cube.size * 0.88,
 			h: D.cube.size * 0.88,
 			turn
+		};
+	};
+	/** The lower left corner of the photo in front. */
+	const corner = (D) => {
+		const { x, y, z, h, turn } = face(0)(D);
+		const aside = 0.62 - h / 2;
+		return {
+			x: x + Math.cos(turn) * aside,
+			y: y + aside,
+			z: z - Math.sin(turn) * aside,
+			w: 1,
+			h: 1
 		};
 	};
 	const heart = (D) => ({
@@ -108,7 +132,7 @@
 		load={() => import('$lib/boutique/product.js')}
 		{mount}
 		narrow
-		onHit={(part) => part === 'buy' && buy()}
+		onHit={hit}
 		bind:scene
 		bind:flat
 	>
@@ -154,6 +178,11 @@
 		<At place={button}>
 			<button class="shop-spot buy" onclick={buy} aria-label="להזמנה: {name}"></button>
 		</At>
+		{#if shown}
+			<At place={corner}>
+				<div class="lens"><ZoomButton onclick={() => (zoomed = index)} /></div>
+			</At>
+		{/if}
 		{#if photos.length > 1}
 			<div class="thumbs" role="group" aria-label="תמונות של {name}">
 				{#each photos as photo, i (photo.src)}
@@ -231,6 +260,10 @@
 			{@render more('/sadnaot', 'סדנאות', crown)}
 		</div>
 	</section>
+
+	{#if zoomed !== null}
+		<PhotoZoom {photos} {name} index={zoomed} onclose={endZoom} />
+	{/if}
 </main>
 
 {#snippet more(href, title, image)}
@@ -271,6 +304,14 @@
 	}
 	.buy {
 		border-radius: 50%;
+	}
+	.lens {
+		--side: clamp(44px, 0.85 * var(--u), 60px);
+
+		display: grid;
+		place-content: center;
+		width: 100%;
+		height: 100%;
 	}
 
 	.thumbs {

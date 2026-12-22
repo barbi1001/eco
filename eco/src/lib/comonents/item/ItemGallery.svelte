@@ -1,17 +1,35 @@
 <script>
 	import { Swiper, SwiperSlide } from 'swiper/svelte';
 	import 'swiper/css';
-	import 'swiper/css/zoom';
 	import 'swiper/css/pagination';
 	import 'swiper/css/keyboard';
 	import 'swiper/css/effect-cube';
-	import { Zoom, Pagination, Keyboard, EffectCube, Mousewheel } from 'swiper';
+	import { Pagination, Keyboard, EffectCube, Mousewheel } from 'swiper';
+	import PhotoZoom from '$lib/comonents/shop/PhotoZoom.svelte';
+	import ZoomButton from '$lib/comonents/shop/ZoomButton.svelte';
+	import { photoOf } from '$lib/comonents/shop/shop.js';
 
 	/** @type {{ slides: Array<{url: string, isVideo: boolean, formats?: any}>, shem?: string }} */
 	let { slides = [], shem = '' } = $props();
 
 	let swiperRef = $state(null);
 	let activeIndex = $state(0);
+
+	// תצוגה מקרוב (זכוכית מגדלת), אותה אחת כמו בתצוגה המעוצבת
+	let zoomed = $state(false);
+	const photos = $derived(
+		slides.map(({ url, formats, isVideo }) =>
+			photoOf({ attributes: { url, formats, mime: isVideo ? 'video/mp4' : '' } })
+		)
+	);
+	/** לחיצה על התמונה עצמה, לא על הנקודות. אחרי גרירה Swiper עוצר את הלחיצה לפני שהיא מגיעה לכאן */
+	function onFrameClick(event) {
+		if (!event.target.closest('button, .swiper-pagination')) zoomed = true;
+	}
+	function endZoom(last) {
+		zoomed = false;
+		if (last !== activeIndex) goTo(last);
+	}
 
 	function srcsetOf(slide) {
 		const f = slide.formats;
@@ -44,7 +62,11 @@
 </script>
 
 <div class="gallery" dir="rtl">
-	<div class="galleryFrame">
+	<!-- הפאה הקדמית של הקוביה יושבת טיפה מאחורי מסגרת ה-swiper, ולכן הגרירה והלחיצה נקלטות
+	     במסגרת (touchEventsTarget) ולא בתמונה. -->
+	<!-- במקלדת מגיעים לזה מכפתור הזכוכית המגדלת -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="galleryFrame" onclick={onFrameClick}>
 	<Swiper
 		effect={'cube'}
 		cubeEffect={{
@@ -53,20 +75,21 @@
 			shadowOffset: 20,
 			shadowScale: 0.94
 		}}
-		zoom={true}
+		touchEventsTarget="container"
 		grabCursor={true}
 		mousewheel={true}
 		loop={slides.length > 1}
 		pagination={{ clickable: true }}
 		keyboard={{ enabled: true }}
-		modules={[EffectCube, Zoom, Pagination, Keyboard, Mousewheel]}
+		modules={[EffectCube, Pagination, Keyboard, Mousewheel]}
 		class="itemSwiper"
 		on:swiper={onSwiper}
 		on:slideChange={onSlideChange}
 	>
 		{#each slides as slide, i}
-			<SwiperSlide>
-				<div class="swiper-zoom-container">
+			<!-- Swiper ממספר את התמונות לבד, אבל Svelte 5 מוחק לו את המספור בכל עדכון, ואז realIndex טועה -->
+			<SwiperSlide data-swiper-slide-index={i}>
+				<div class="photo">
 					{#if slide.isVideo}
 						<video autoplay loop muted playsinline src={slide.url}></video>
 					{:else}
@@ -83,6 +106,9 @@
 			</SwiperSlide>
 		{/each}
 	</Swiper>
+		{#if slides.length}
+			<div class="lens"><ZoomButton onclick={() => (zoomed = true)} /></div>
+		{/if}
 	</div>
 
 	{#if slides.length > 1}
@@ -106,6 +132,10 @@
 			{/each}
 		</div>
 	{/if}
+
+	{#if zoomed}
+		<PhotoZoom {photos} name={shem} index={activeIndex} onclose={endZoom} />
+	{/if}
 </div>
 
 <style>
@@ -116,11 +146,18 @@
 	   להראות את פאות הקוביה בסיבוב. לכן חוסמים את הגלישה במסגרת חיצונית קבועה
 	   (ריבוע), אחרת פאות הקוביה המסובבות מנפחות את רוחב העמוד. */
 	.galleryFrame {
+		position: relative;
 		width: 100%;
 		aspect-ratio: 1 / 1;
 		overflow: hidden;
 		border-radius: 1rem;
 		margin-bottom: 1.25rem;
+	}
+	.lens {
+		position: absolute;
+		z-index: 2;
+		left: 12px;
+		bottom: 12px;
 	}
 	.gallery :global(.itemSwiper) {
 		width: 100%;
@@ -134,12 +171,12 @@
 		overflow: hidden;
 		background: rgba(255, 246, 213, 0.35);
 	}
-	.gallery :global(.swiper-zoom-container) {
+	.photo {
 		width: 100%;
 		height: 100%;
 	}
-	.gallery :global(.swiper-zoom-container img),
-	.gallery :global(.swiper-zoom-container video) {
+	.photo img,
+	.photo video {
 		width: 100%;
 		height: 100%;
 		object-fit: contain;
