@@ -62,29 +62,6 @@
 	const close = () => {
 		isOpen = false;
 	};
-	/** שולח לשרת של האתר, ומחזיר אם זה הצליח. כישלון כאן לא נוגע בהזמנה, שכבר נשמרה. */
-	async function tell(path, message) {
-		try {
-			const response = await fetch(path, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(message)
-			});
-			if (!response.ok) throw new Error(`status ${response.status}`);
-			return true;
-		} catch (error) {
-			console.error(`${path} did not send the notification`, error);
-			return false;
-		}
-	}
-	/**
-	 * ההזמנה כבר שמורה ב-Strapi; כאן מודיעים עליה לברבי בטלגרם, ולמי שהשאירה כתובת שולחים
-	 * אישור במייל. מחזיר אם האישור נשלח.
-	 */
-	async function notify({ items, ...order }) {
-		tell('/api/teleg', order);
-		return order.email ? tell('/api/mail', { name: order.name, email: order.email, items }) : false;
-	}
 	run(() => {
 		id = data.id;
 	});
@@ -152,7 +129,7 @@
 />
 
 {#if isOpen}
-	<OrderForm onclose={close} onordered={notify} />
+	<OrderForm onclose={close} />
 {/if}
 
 <div class="viewToggle" class:besideCard={viewMode === 'classic'} dir="rtl">

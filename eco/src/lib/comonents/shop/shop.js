@@ -43,3 +43,17 @@ export function fitText(text, { text: size, maxText, height }) {
 	const limit = text.includes('ל') ? Math.min(size, height * 0.46) : size;
 	return Math.min((limit * 100) / 72, maxText / Math.max(1, text.length * 0.56));
 }
+
+const PATIENCE_MS = 30_000;
+
+/** Sends something to the site's own server. Gives its answer, and throws when it refused. */
+export async function post(path, body) {
+	const response = await fetch(path, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		signal: AbortSignal.timeout(PATIENCE_MS),
+		body: JSON.stringify(body)
+	});
+	if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+	return response.json();
+}

@@ -12,6 +12,8 @@ import { env } from '$env/dynamic/private';
 const BOT_TOKEN = env.TELEGRAM_BOT_TOKEN || env.VITE_TELEGRAM_BOT_TOKEN;
 const CHAT_ID = env.TELEGRAM_CHAT_ID || env.VITE_TELEGRAM_CHAT_ID;
 
+const PATIENCE_MS = 10_000;
+
 export function isTelegramConfigured(): boolean {
 	return Boolean(BOT_TOKEN && CHAT_ID);
 }
@@ -33,6 +35,7 @@ export async function sendTelegramMessage(
 		const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
+			signal: AbortSignal.timeout(PATIENCE_MS),
 			body: JSON.stringify({
 				chat_id: CHAT_ID,
 				text,
