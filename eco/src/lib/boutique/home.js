@@ -18,9 +18,10 @@ import {
 	bigBow,
 	smallBow,
 	pearlBow,
-	text3d,
+	brandText,
 	crown,
 	awning,
+	pearlTrain,
 	bricks,
 	tuft,
 	plinth,
@@ -122,8 +123,8 @@ async function facade(M, D, tall) {
 		}
 	}
 	if (tall) {
-		const sign = text3d(M, 'BarB', { size: 1.15, depth: 0.16 });
-		sign.position.set(0, 10.3, 1.62);
+		const sign = brandText(M, 'BARB', { size: 1.15, depth: 0.16 });
+		sign.position.set(0, 10.08, 1.74);
 		sign.rotation.x = -0.5;
 		G.add(sign);
 	}
@@ -219,7 +220,9 @@ export async function mountHome(
 
 			const bow = bake(bigBow(M, D.bow));
 			bow.position.set(0, D.bow.y, 1.5);
-			root.add(bow);
+			const train = bake(pearlTrain(M, { ...D.train, bow: D.bow, z: 1.5, awning: D.awning }));
+			train.position.y = D.bow.y;
+			root.add(bow, train);
 			let topCrown;
 			if (tall) {
 				topCrown = bake(crown(M, { R: 1.0, h: 1.5 }));
@@ -291,6 +294,7 @@ export async function mountHome(
 					prize.rotation.y = springs.spin.x + Math.sin(time * 0.5) * 0.12;
 					lamp.intensity = 20 + 55 * Math.min(1, opened);
 					bow.rotation.z = Math.sin(time * 0.7) * 0.008;
+					train.rotation.z = Math.sin(time * 1.1) * 0.012;
 					if (topCrown) topCrown.rotation.y = Math.sin(time * 0.6) * 0.35;
 				}
 			};

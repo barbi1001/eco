@@ -38,6 +38,17 @@ export const HOME = {
 	wide: {
 		door: { width: 8.6, height: 5.35, y: 0.35 },
 		bow: { W: 6.6, H: 2.25, D: 1.1, y: 9.05 },
+		train: {
+			strands: [
+				[0.27, 1.4],
+				[0.8, 1.15],
+				[1.35, 1.5],
+				[1.95, 1.25],
+				[2.6, 1.85],
+				[3.25, 1.4]
+			],
+			r: 0.08
+		},
 		awning: { n: 13, wt: 12.5, wb: 17.4, yt: 8.0, yb: 6.55, zt: 0.6, zb: 2.4, drop: 1.12 },
 		wall: { w: 46, h: 21, y0: -4.34, bw: 1.5, bh: 0.78 },
 		post: 1.0,
@@ -60,6 +71,15 @@ export const HOME = {
 	tall: {
 		door: { width: 5, height: 6.7, y: 0.5 },
 		bow: { W: 3.62, H: 1.95, D: 0.95, y: 13.15 },
+		train: {
+			strands: [
+				[0.27, -2.1],
+				[0.8, -2.4],
+				[2.95, 1.35],
+				[3.45, 0.95]
+			],
+			flare: 3.3
+		},
 		awning: { n: 11, wt: 5.6, wb: 8.1, yt: 12.05, yb: 9.05, zt: 0.5, zb: 2.1, drop: 1.35 },
 		wall: { w: 25, h: 23.75, y0: -3.9, bw: 1.25, bh: 0.95 },
 		post: 0.62,
@@ -131,6 +151,15 @@ export const PRODUCT = {
 		window: { w: 8.0, h: 6.7 },
 		awning: { n: 11, wt: 8.2, wb: 10.6, yt: 9.2, yb: 7.75, zt: 0.4, zb: 2.5, drop: 1.02 },
 		bow: { W: 3.7, H: 1.2, D: 0.65, y: 9.15 },
+		train: {
+			strands: [
+				[0.28, 1.65],
+				[0.82, 1.25],
+				[1.4, 1.6],
+				[2.0, 1.15],
+				[2.6, 1.75]
+			]
+		},
 		stand: { R: 2.3, h: 0.62 },
 		cube: { size: 4.0, y: 3.26, z: 1.45, turn: -0.42 },
 		lanterns: true,
@@ -145,6 +174,15 @@ export const PRODUCT = {
 		window: { w: 6.6, h: 6.4 },
 		awning: { n: 9, wt: 6.2, wb: 8.2, yt: 8.7, yb: 7.4, zt: 0.4, zb: 2.3, drop: 1.0 },
 		bow: { W: 2.9, H: 1.2, D: 0.65, y: 8.75 },
+		train: {
+			strands: [
+				[0.27, 1.6],
+				[0.75, 1.2],
+				[1.25, 1.5],
+				[1.8, 1.1],
+				[2.35, 1.6]
+			]
+		},
 		stand: { R: 2.15, h: 0.62 },
 		cube: { size: 3.5, y: 3.01, z: 1.45, turn: -0.42 },
 		lanterns: false,

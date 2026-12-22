@@ -294,23 +294,50 @@
 					</radialGradient>
 				</defs>
 
-				<circle cx="160" cy="160" r="112" fill="none" stroke="url(#li-gold)" stroke-width="2" opacity="0.5" />
+				<!-- rotating ring: plain pearls orbit continuously; the name stays out of this group entirely so it can never end up mirrored -->
+				<g class="bead-ring">
+					<circle cx="160" cy="160" r="112" fill="none" stroke="url(#li-gold)" stroke-width="2" opacity="0.5" />
 
-				{#each Array(24) as _, i}
-					{@const angle = (i / 24) * Math.PI * 2 - Math.PI / 2}
-					{@const cx = 160 + 112 * Math.cos(angle)}
-					{@const cy = 160 + 112 * Math.sin(angle)}
-					{@const isLetter = i >= 10 && i <= 13}
-					<g class="orbit-bead" style="animation-delay:{i * 0.12}s">
+					{#each Array(24) as _, i}
+						{@const angle = (i / 24) * Math.PI * 2 - Math.PI / 2}
+						{@const cx = 160 + 112 * Math.cos(angle)}
+						{@const cy = 160 + 112 * Math.sin(angle)}
 						<circle
+							class="orbit-bead"
+							style="animation-delay:{i * 0.12}s"
 							cx={cx}
 							cy={cy}
-							r={isLetter ? 13 : 10}
-							fill={isLetter ? 'url(#li-pink)' : 'url(#li-pearl)'}
+							r="10"
+							fill="url(#li-pearl)"
 							stroke="#ffffff"
 							stroke-width="1.5"
 						/>
-						{#if isLetter}
+					{/each}
+
+					<!-- traveling glint: a bright arc segment that sweeps around the ring -->
+					<circle
+						class="ring-glint"
+						cx="160"
+						cy="160"
+						r="112"
+						fill="none"
+						stroke="#fffdf3"
+						stroke-width="2.5"
+						stroke-linecap="round"
+						stroke-dasharray="46 658"
+						opacity="0.85"
+					/>
+				</g>
+
+				<!-- name plate: fixed in place (not part of .bead-ring) so "ברכה" always reads right-to-left correctly,
+				     drawn on top of the ring so orbiting pearls simply pass behind it -->
+				<g class="name-plate">
+					{#each ['ב', 'ר', 'כ', 'ה'] as letter, li}
+						{@const angle = Math.PI / 2 + (li - 1.5) * ((Math.PI * 2) / 24)}
+						{@const cx = 160 + 112 * Math.cos(angle)}
+						{@const cy = 160 + 112 * Math.sin(angle)}
+						<g class="name-bead" style="animation-delay:{li * 0.2}s">
+							<circle {cx} {cy} r="13" fill="url(#li-pink)" stroke="#ffffff" stroke-width="1.5" />
 							<text
 								x={cx}
 								y={cy}
@@ -318,13 +345,13 @@
 								dominant-baseline="central"
 								font-size="12"
 								font-weight="700"
-								fill="#831843">{['ב', 'ר', 'כ', 'ה'][i - 10]}</text
+								fill="#831843">{letter}</text
 							>
-						{/if}
-					</g>
-				{/each}
+						</g>
+					{/each}
+				</g>
 
-				<!-- center pendant -->
+				<!-- center pendant + caption stay fixed, so they're always upright and legible -->
 				<g class="pendant">
 					<path
 						d="M160 120 C 148 104, 122 108, 122 130 C 122 152, 148 166, 160 182 C 172 166, 198 152, 198 130 C 198 108, 172 104, 160 120 Z"
@@ -332,7 +359,7 @@
 						stroke="#fff8dc"
 						stroke-width="1.5"
 					/>
-					<circle cx="146" cy="128" r="4" fill="#fffdf3" opacity="0.85" />
+					<ellipse cx="146" cy="128" rx="6" ry="3" fill="#fffdf3" opacity="0.45" transform="rotate(-35 146 128)" />
 				</g>
 				<text
 					x="160"
@@ -343,6 +370,22 @@
 					fill="#831843"
 					opacity="0.85">התכשיט שלך</text
 				>
+
+				<!-- glitter dust around the bracelet -->
+				{#each Array(10) as _, i}
+					{@const sAngle = (i / 10) * Math.PI * 2 + 0.3}
+					{@const sr = 128 + (i % 3) * 14}
+					{@const sx = 160 + sr * Math.cos(sAngle)}
+					{@const sy = 160 + sr * Math.sin(sAngle)}
+					{@const scale = 0.75 + (i % 3) * 0.35}
+					<path
+						class="svg-sparkle"
+						d="M0,-6 L1.6,-1.6 L6,0 L1.6,1.6 L0,6 L-1.6,1.6 L-6,0 L-1.6,-1.6 Z"
+						fill="#fffdf3"
+						transform="translate({sx},{sy}) scale({scale})"
+						style="animation-delay:{i * 0.4}s"
+					/>
+				{/each}
 			</svg>
 		</div>
 	</section>
@@ -830,12 +873,76 @@
 		max-width: 360px;
 		height: auto;
 		filter: drop-shadow(0 12px 28px rgba(190, 24, 93, 0.22));
+		animation: hero-bob 6s ease-in-out infinite;
+	}
+
+	@keyframes hero-bob {
+		0%,
+		100% {
+			transform: translateY(0);
+		}
+		50% {
+			transform: translateY(-6px);
+		}
+	}
+
+	/* only the bead ring orbits — the pendant and caption stay fixed, so nothing ends up upside-down */
+	.bead-ring {
 		animation: slow-spin 60s linear infinite;
+		transform-box: view-box;
+		transform-origin: 160px 160px;
 	}
 
 	@keyframes slow-spin {
 		to {
 			transform: rotate(360deg);
+		}
+	}
+
+	/* fixed name plate — no rotation at all, so ה-כ-ר-ב always reads correctly right-to-left */
+	.name-bead {
+		animation: name-bob 3.2s ease-in-out infinite;
+		transform-box: fill-box;
+		transform-origin: center;
+	}
+
+	@keyframes name-bob {
+		0%,
+		100% {
+			transform: translateY(0) scale(1);
+		}
+		50% {
+			transform: translateY(-3px) scale(1.05);
+		}
+	}
+
+	.ring-glint {
+		animation: ring-travel 5s linear infinite;
+		filter: blur(0.4px);
+	}
+
+	@keyframes ring-travel {
+		to {
+			stroke-dashoffset: -704;
+		}
+	}
+
+	.svg-sparkle {
+		transform-box: fill-box;
+		transform-origin: center;
+		filter: drop-shadow(0 0 3px rgba(252, 246, 186, 0.95)) drop-shadow(0 0 1px rgba(190, 24, 93, 0.4));
+		animation: svg-twinkle 3s ease-in-out infinite;
+	}
+
+	@keyframes svg-twinkle {
+		0%,
+		100% {
+			opacity: 0;
+			transform: scale(0.3) rotate(0deg);
+		}
+		50% {
+			opacity: 1;
+			transform: scale(1) rotate(45deg);
 		}
 	}
 
@@ -864,10 +971,10 @@
 	@keyframes pendant-float {
 		0%,
 		100% {
-			transform: scale(1);
+			transform: scale(1) rotate(0deg);
 		}
 		50% {
-			transform: scale(1.06);
+			transform: scale(1.06) rotate(-3deg);
 		}
 	}
 
@@ -1463,6 +1570,10 @@
 
 		.sparkle,
 		.bracelet-svg,
+		.bead-ring,
+		.name-bead,
+		.ring-glint,
+		.svg-sparkle,
 		.orbit-bead,
 		.pendant,
 		.letter-bead {

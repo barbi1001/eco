@@ -19,6 +19,7 @@ import {
 	crown,
 	heart,
 	awning,
+	pearlTrain,
 	bricks,
 	tuft,
 	plinth,
@@ -281,7 +282,9 @@ export async function mountProduct(
 			bow.position.set(D.x, D.bow.y, 2.0);
 			const topCrown = bake(crown(M, { R: 0.62, h: 0.98 }));
 			topCrown.position.set(D.x, D.bow.y + 0.62, 2.2);
-			root.add(bow, topCrown);
+			const train = bake(pearlTrain(M, { ...D.train, bow: D.bow, z: 2.0, awning: D.awning }));
+			train.position.set(D.x, D.bow.y, 0);
+			root.add(bow, topCrown, train);
 			await breathe();
 
 			const lights = (D.lanterns ? [1, -1] : []).map((s) => {
@@ -330,6 +333,7 @@ export async function mountProduct(
 					balloon.rotation.y = Math.sin(t * 0.8) * 0.22;
 					balloon.rotation.z = Math.sin(t * 0.9) * 0.04;
 					bow.rotation.z = Math.sin(time * 0.7) * 0.008;
+					train.rotation.z = Math.sin(time * 1.1) * 0.012;
 					topCrown.rotation.y = time * 0.25;
 					button.userData.cap.position.y = -springs.press.x * 0.34;
 					lights.forEach((light, i) => {

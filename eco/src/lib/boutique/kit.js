@@ -10,8 +10,11 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Font } from 'three/examples/jsm/loaders/FontLoader.js';
 import fontData from './font.json';
+import monogramData from './monogram.json';
 
 const font = new Font(fontData);
+/** The shop's own swash capitals. Only the letters of BARB were drawn. */
+const monogram = new Font(monogramData);
 
 const C = {
 	wine: '#7c0c3c',
@@ -413,7 +416,7 @@ const surf =
 			r = (y + droop * t * t) / (q.h * H);
 		return q.d * D * Math.sqrt(Math.max(0.02, 1 - r * r));
 	};
-export function bigBow(M, { W = 7, H = 2.3, D = 1.1, letter = 'B' } = {}) {
+export function bigBow(M, { W = 7, H = 2.3, D = 1.1 } = {}) {
 	const G = new THREE.Group();
 	for (const s of [1, -1]) {
 		G.add(loop(M, s, { W, H, D, k: 0.36, peak: 0.74, x0: 0.5, rim: 0.075, pleat: 0.16 }));
@@ -473,12 +476,9 @@ export function bigBow(M, { W = 7, H = 2.3, D = 1.1, letter = 'B' } = {}) {
 		}
 		G.add(tube(pts, 0.085, M.gold, true, 120));
 	}
-	if (letter) {
-		const t = text3d(M, letter, { size: H * 0.62, depth: 0.2 });
-		t.position.set(0, -0.02, 1.5);
-		t.scale.x = 1.12;
-		G.add(t);
-	}
+	const letter = brandText(M, 'B', { size: H * 0.66, depth: 0.2 });
+	letter.position.set(0, -0.02, 1.5);
+	G.add(letter);
 	return G;
 }
 export function smallBow(M, { s = 1, tails = true, chev = 0 } = {}) {
@@ -582,7 +582,7 @@ export function pearlBow(M, s = 1, r = 0.09) {
 }
 
 /* ---------- text ---------- */
-function cleanShapes(str, size, cs = 4) {
+function cleanShapes(face, str, size, cs = 4) {
 	const dd = (p) => {
 		const o = [];
 		for (const q of p) {
@@ -594,7 +594,7 @@ function cleanShapes(str, size, cs = 4) {
 	};
 	const area = (p) => Math.abs(THREE.ShapeUtils.area(p));
 	const out = [];
-	for (const sh of font.generateShapes(str, size)) {
+	for (const sh of face.generateShapes(str, size)) {
 		const e = sh.extractPoints(cs),
 			c = dd(e.shape);
 		if (c.length < 3 || area(c) < size * size * 1e-4) continue;
@@ -627,16 +627,16 @@ function visualOrder(text) {
 		.join('');
 }
 /** Category names come from the CMS; a character the font lacks would throw while laying out. */
-const printable = (text) =>
-	[...text.replace(/\s+/g, ' ').trim()].filter((ch) => fontData.glyphs[ch]).join('');
+const printable = (face, text) =>
+	[...text.replace(/\s+/g, ' ').trim()].filter((ch) => face.data.glyphs[ch]).join('');
 
-/** Raised lettering in MakabiYG, made smaller when it does not fit `maxW` and `maxH`. */
+/** Raised lettering, in MakabiYG unless given another `face`, made smaller when it does not fit `maxW` and `maxH`. */
 export function text3d(
 	M,
 	str,
-	{ size = 1, depth = 0.16, mat, maxW = Infinity, maxH = Infinity, bevel = 0.028 } = {}
+	{ face = font, size = 1, depth = 0.16, mat, maxW = Infinity, maxH = Infinity, bevel = 0.028 } = {}
 ) {
-	const g = new THREE.ExtrudeGeometry(cleanShapes(visualOrder(printable(str)), size), {
+	const g = new THREE.ExtrudeGeometry(cleanShapes(face, visualOrder(printable(face, str)), size), {
 		depth,
 		bevelEnabled: true,
 		bevelThickness: bevel * size * 1.3,
@@ -650,6 +650,16 @@ export function text3d(
 	g.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, 0);
 	m.scale.setScalar(Math.min(1, maxW / (b.max.x - b.min.x), maxH / (b.max.y - b.min.y)));
 	return m;
+}
+
+/** The shop's name or initial in its swash capitals; a dark edge lifts the gold off light backgrounds. */
+export function brandText(M, str, { size = 1, depth = 0.16 } = {}) {
+	const G = new THREE.Group();
+	const letters = text3d(M, str, { face: monogram, size, depth });
+	letters.position.z = 0.02;
+	const edge = text3d(M, str, { face: monogram, size, depth: 0.02, bevel: 0.052, mat: M.candy });
+	G.add(edge, letters);
+	return G;
 }
 
 /* ---------- crown ---------- */
@@ -865,6 +875,13 @@ export function lantern(M, { s = 1, len = 2 } = {}) {
 
 /* ---------- architecture ---------- */
 /** Striped canopy with scalloped edge: `wt`/`wb` are the top and bottom widths. */
+/** The cloth of an awning; `t` goes from side to side and `v` from the wall down to the edge. */
+const roof =
+	({ wt, wb, yt, yb, zt, zb }) =>
+	(t, v) => {
+		const w = wt + (wb - wt) * v;
+		return V((t - 0.5) * w, yt + (yb - yt) * v + 0.22 * Math.sin(v * Math.PI), zt + (zb - zt) * v);
+	};
 export function awning(
 	M,
 	{
@@ -880,10 +897,7 @@ export function awning(
 	} = {}
 ) {
 	const G = new THREE.Group();
-	const P = (t, v) => {
-		const w = wt + (wb - wt) * v;
-		return V((t - 0.5) * w, yt + (yb - yt) * v + 0.22 * Math.sin(v * Math.PI), zt + (zb - zt) * v);
-	};
+	const P = roof({ wt, wb, yt, yb, zt, zb });
 	const a = (y) => mixc(K.rasp, K.hot, y * 1.2),
 		b = (y) => mixc(K.blush, K.champ, 1 - Math.abs(y - 0.5) * 1.4);
 	for (let i = 0; i < n; i++) {
@@ -952,6 +966,61 @@ export function awning(
 	const bar = mesh(rbox(wb + 0.3, 0.22, 0.3, 0.1), M.gold);
 	bar.position.set(0, yb + 0.03, zb + 0.05);
 	G.add(bar);
+	return G;
+}
+/**
+ * A train of pearl strings that comes out from under the knot of a `bigBow`, lies on the
+ * awning below it and hangs over the edge. It is built around the bow's own origin.
+ *
+ * Each of `strands` is `[out, drop]`: how far from the middle it ends, and how far below
+ * the edge of the awning (above it, when negative). All of them are made on both sides.
+ * They fan out and then hang straight down; the larger `flare`, the sooner they do.
+ */
+export function pearlTrain(M, { bow, z, awning: cloth, strands, r = 0.075, flare = 1.6 }) {
+	const G = new THREE.Group();
+	const { n, wt, wb, yb, zb } = cloth;
+	const P = roof(cloth);
+	const top = bow.y - bow.H / 2 + 0.12;
+	/** Where the cloth is at height `y`. */
+	const vAt = (y) => {
+		let low = 0,
+			high = 1;
+		for (let i = 0; i < 16; i++) {
+			const v = (low + high) / 2;
+			if (P(0.5, v).y > y) low = v;
+			else high = v;
+		}
+		return low;
+	};
+	/** In front of the gold bar and the scallops, on the cloth, or falling free behind the knot. */
+	const depth = (x, y) => {
+		if (y < yb + 0.2) return zb + 0.21 + r;
+		const v = vAt(y);
+		const stripe = (x / (wt + (wb - wt) * v) + 0.5) * n;
+		const puff = 0.3 * Math.sin((stripe - Math.floor(stripe)) * Math.PI);
+		return Math.max(z - 0.1, P(0.5, v).z + puff + r * 1.4);
+	};
+	const drops = [];
+	for (const side of [1, -1])
+		for (const [out, drop] of strands) {
+			const from = Math.min(0.75, out * 0.25);
+			const fall = top - (yb - drop);
+			const path = [];
+			for (let i = 0; i <= 16; i++) {
+				const t = i / 16;
+				const x = from + ((out - from) * Math.tanh(t * flare)) / Math.tanh(flare);
+				const y = top - fall * t;
+				path.push(V(x * side, y - bow.y, depth(x, y)));
+			}
+			G.add(pearlLine(M, path, r));
+
+			const end = path[path.length - 1];
+			const bead = mesh(new THREE.SphereGeometry(r * 0.85, 10, 7), M.gold);
+			bead.position.set(end.x, end.y - r * 1.7, end.z);
+			G.add(bead);
+			drops.push(V(end.x, end.y - r * 4.1, end.z + r * 0.5));
+		}
+	G.add(pearls(M, drops, r * 1.75));
 	return G;
 }
 /** Brick wall as one instanced mesh, with an optional opening for the doorway. */
