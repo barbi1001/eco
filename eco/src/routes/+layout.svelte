@@ -1,21 +1,8 @@
 ﻿<script>
 	let ìsStatic = import.meta.env.VITE_STATIC || undefined
 	import '../app.css';
-	import Small from './../lib/comonents/smallcarta.svelte'
-	import Carta from './../lib/comonents/carta.svelte'
-	import { DialogOverlay, DialogContent } from 'svelte-accessible-dialog';
-	import ClientOnly from '$lib/components/ClientOnly.svelte';
 	/** @type {{children?: import('svelte').Snippet}} */
 	let { children } = $props();
-    let isOpen = $state();
-  const open = () => {
-    isOpen = true;
-  };
-
-  const close = () => {
-    isOpen = false;
-	//get name from event timout to show goodby msg
-  };
   // NOTE: page options (prerender / trailingSlash) belong in +layout.js — they are
   // ignored here. See src/routes/+layout.js, which is the file SvelteKit reads.
 
@@ -23,19 +10,6 @@
 
 
 </script>
-<DialogOverlay class="over" {isOpen} onDismiss={close}>
-	<DialogContent aria-label="form" class="content">
-		<div class="tofes" dir="rtl">
-			<ClientOnly>
-				<Carta onclose={close}/>
-			</ClientOnly>
-		</div>
-
-	</DialogContent>
-	</DialogOverlay >
-	<!---
-<div class="ab"> <button on:click={()=>open()}><Small/></button></div>
--->
 {@render children?.()}
 
 <style>

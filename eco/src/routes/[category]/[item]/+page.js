@@ -1,7 +1,7 @@
+import { error } from '@sveltejs/kit';
 import { PUBLIC_STRAPI_URL } from '$lib/config/strapi';
 
 export const load = async ({ params, fetch}) => {
-  console.log(params, "fh")
   const id = params.item;
   let pdata, relatedP,pdatar
   let loading = true
@@ -13,6 +13,7 @@ export const load = async ({ params, fetch}) => {
      relatedP =  data.data.filter(t => t.id != id )
      loading = false
   })
+  if (!pdata.data) error(404, 'התכשיט לא נמצא')
     return {
   id,
   pdata,

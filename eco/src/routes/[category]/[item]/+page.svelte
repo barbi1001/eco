@@ -1,20 +1,20 @@
 <script>
 	import { run } from 'svelte/legacy';
+	import { Head } from 'svead';
 	import { browser } from '$app/environment';
 	import { page } from '$app/stores';
 
 	import ItemPage from '$lib/comonents/item/ItemPage.svelte';
-	import Mobile from '$lib/comonents/mobileItem.svelte';
-	import DesctoItem from '$lib/comonents/desctoItem.svelte';
-	import Carta from '$lib/comonents/carta.svelte';
-	import { DialogOverlay, DialogContent } from 'svelte-accessible-dialog';
+	import ProductWindow from '$lib/comonents/shop/ProductWindow.svelte';
+	import { photoOf } from '$lib/comonents/shop/shop.js';
+	import OrderForm from '$lib/comonents/shop/OrderForm.svelte';
 	import WhatsappButton from '$lib/comonents/whatsappButton.svelte';
 	import { products, cart } from '$lib/stores/cart.js';
 
 	/** @type {{data: any}} */
 	let { data } = $props();
 
-	// 'classic' — העיצוב המקורי הכבד (ברירת מחדל), 'easy' — התצוגה הנוחה החדשה.
+	// 'classic' — התצוגה המעוצבת (ברירת מחדל, חלון הראווה התלת־ממדי), 'easy' — התצוגה הנוחה.
 	// ממפה ערכי ?view= בכתובת לאחד משני המצבים (עובד גם ב-SSR).
 	function normView(v) {
 		if (!v) return null;
@@ -49,63 +49,42 @@
 
 	let prod = $state({});
 
-	function addToCart(event) {
-		const product = event.pr;
-		for (let item of $cart) {
-			if (item.id === product) {
-				prod.quantity += 1;
-				$cart = $cart;
-				return;
-			}
-		}
-		$cart = [...$cart, prod];
-
-		console.log($cart, prod);
+	/** פותח את טופס ההזמנה. תכשיט שכבר נמצא בהזמנה לא נוסף שוב, כי את הכמות משנים בטופס עצמו. */
+	function addToCart() {
+		if (!$cart.some((item) => item.id === prod.id)) $cart = [...$cart, { ...prod }];
 		open();
 	}
 
-	let isOpen = $state();
+	let isOpen = $state(false);
 	const open = () => {
 		isOpen = true;
 	};
-	async function closed(event) {
-		// carta.svelte קורא onclose עם אובייקט שטוח: {name, phone, total, email, cart}
-		let name = event.name;
-		let datar = { name: `${name}`, phone: event.phone, total: event.total, email: event.email, cart: event.cart };
-		fetch(`/api/teleg`, {
-			method: 'POST', // or 'PUT'
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify(datar)
-		})
-			.then((response) => response)
-			.then((data) => {
-				console.log('Success:', data);
-			})
-			.catch((error) => {
-				console.error('Error:', error);
-			});
-		fetch(`/api/mail`, {
-			method: 'POST', // or 'PUT'
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify(datar)
-		})
-			.then((response) => response)
-			.then((data) => {
-				console.log('Success:', data);
-				isOpen = false;
-			})
-			.catch((error) => {
-				console.error('Error:', error);
-			});
-	}
 	const close = () => {
 		isOpen = false;
-		//get name from event timout to show goodby msg
 	};
+	/** שולח לשרת של האתר, ומחזיר אם זה הצליח. כישלון כאן לא נוגע בהזמנה, שכבר נשמרה. */
+	async function tell(path, message) {
+		try {
+			const response = await fetch(path, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(message)
+			});
+			if (!response.ok) throw new Error(`status ${response.status}`);
+			return true;
+		} catch (error) {
+			console.error(`${path} did not send the notification`, error);
+			return false;
+		}
+	}
+	/**
+	 * ההזמנה כבר שמורה ב-Strapi; כאן מודיעים עליה לברבי בטלגרם, ולמי שהשאירה כתובת שולחים
+	 * אישור במייל. מחזיר אם האישור נשלח.
+	 */
+	async function notify({ items, ...order }) {
+		tell('/api/teleg', order);
+		return order.email ? tell('/api/mail', { name: order.name, email: order.email, items }) : false;
+	}
 	run(() => {
 		id = data.id;
 	});
@@ -127,16 +106,19 @@
 	});
 	run(() => {
 		if (data.loading == false) {
+			// לתמונה קטנה Strapi לא מייצר גרסת small, ואז משתמשים בקובץ עצמו
+			const file = data.pdata.data.attributes.img1.data?.attributes;
+			const image = file?.formats?.small?.url ?? file?.url;
 			$products.push({
 				name: data.pdata.data.attributes.name,
-				image: is1vid ? data.pdata.data.attributes.img1.data?.attributes.url : data.pdata.data.attributes.img1.data?.attributes.formats.small.url,
+				image,
 				id: data.pdata.data.id,
 				price: data.pdata.data.attributes.price,
 				quantity: 1
 			});
 			prod = {
 				name: data.pdata.data.attributes.name,
-				image: is1vid ? data.pdata.data.attributes.img1.data?.attributes.url : data.pdata.data.attributes.img1.data?.attributes.formats.small.url,
+				image,
 				id: data.pdata.data.id,
 				price: data.pdata.data.attributes.price,
 				quantity: 1
@@ -144,30 +126,47 @@
 		}
 	});
 	let w = $state(0);
-	let mobiles = $derived(w < 600 ? true : false);
+
+	// נתוני התצוגה המעוצבת
+	const item = $derived(data.pdata?.data?.attributes);
+	const itemName = $derived(item?.name?.trim() ?? '');
+	const photos = $derived.by(() => {
+		const files = [item?.img1, item?.img2, item?.img3, item?.img4].map((img) => img?.data);
+		const found = [...files, ...(item?.img5?.data ?? [])].map(photoOf).filter(Boolean);
+		return found.filter((photo, i) => found.findIndex((other) => other.src === photo.src) === i);
+	});
+	const related = $derived(
+		(data.relatedP ?? []).map((other) => ({
+			name: other.attributes.name?.trim(),
+			href: `/${other.attributes.categories?.data?.[0]?.id ?? $page.params.category}/${other.id}`,
+			photo: photoOf(other.attributes.img1?.data)
+		}))
+	);
+	const ordered = $derived($cart.find((inCart) => inCart.id === data.pdata?.data?.id)?.quantity ?? 0);
 </script>
 
-<DialogOverlay class="over" {isOpen} onDismiss={close}>
-	<DialogContent aria-label="form" class="content">
-		<div class="tofes" dir="rtl">
-			<Carta onclose={closed} />
-		</div>
-	</DialogContent>
-</DialogOverlay>
+<Head
+	title="{itemName} | BarB עיצוב אישי ואומנות בטבריה"
+	description="{itemName} בעבודת יד ובהתאמה אישית מהסטודיו של ברבי בטבריה."
+	canonical="https://barbracha.vercel.app/{$page.params.category}/{data.id}"
+/>
 
-<div class="viewToggle" dir="rtl">
+{#if isOpen}
+	<OrderForm onclose={close} onordered={notify} />
+{/if}
+
+<div class="viewToggle" class:besideCard={viewMode === 'classic'} dir="rtl">
 	<button type="button" class="toggleBtn" onclick={toggleView}>
 		{viewMode === 'classic' ? '✨ לתצוגה נוחה' : '🎀 לתצוגה המעוצבת'}
 	</button>
 </div>
 
-<div class={viewMode === 'classic' ? 'classicwrap' : 'fullwidth'} bind:clientWidth={w}>
-	<!-- bottom-20 בתצוגה הנוחה במובייל כדי לא להתנגש בבר הקנייה הדביק -->
-	<div class={viewMode === 'easy' ? 'fixed bottom-20 left-2 z-[9999] lg:bottom-2' : 'fixed bottom-2 left-2 z-[9999]'}>
-		<WhatsappButton text={data?.pdata?.data?.attributes?.name} />
-	</div>
-
+<div class="fullwidth" bind:clientWidth={w}>
 	{#if viewMode === 'easy'}
+		<!-- bottom-20 במובייל כדי לא להתנגש בבר הקנייה הדביק. לתצוגה המעוצבת יש כפתור וואטסאפ משלה -->
+		<div class="fixed bottom-20 left-2 z-[9999] lg:bottom-2">
+			<WhatsappButton text={data?.pdata?.data?.attributes?.name} />
+		</div>
 		{#if data.loading == true}
 			<ItemPage low={true} {w} />
 		{:else}
@@ -192,56 +191,19 @@
 			/>
 		{/if}
 	{:else}
-		{#if data.loading == true}
-			{#key mobiles}
-				{#if mobiles}
-					<Mobile low={true} />
-				{:else}
-					<DesctoItem low={true} />
-				{/if}
-			{/key}
-		{:else}
-			{#key mobiles}
-				{#if mobiles == true}
-					<Mobile
-						onaddto={addToCart}
-						shopsi={data.pdata}
-						{is4vid}
-						{is1vid}
-						low={false}
-						{shem}
-						{imga}
-						{imgb}
-						{imgc}
-						{imgd}
-						{imge}
-						{id}
-						{kind}
-						{url}
-						{des}
-						{price}
-						{w}
-					/>
-				{:else}
-					<DesctoItem
-						onaddto={addToCart}
-						{shem}
-						{is4vid}
-						{is1vid}
-						{imga}
-						{imgb}
-						{imgc}
-						{imgd}
-						{imge}
-						{id}
-						{kind}
-						{url}
-						{des}
-						{price}
-					/>
-				{/if}
-			{/key}
-		{/if}
+		{#key data.id}
+			<ProductWindow
+				name={itemName}
+				price={item?.price}
+				description={item?.des?.replace(/^[\s,]+/, '').trim()}
+				{photos}
+				back="/{$page.params.category}"
+				{related}
+				{ordered}
+				onbuy={addToCart}
+				onfinish={open}
+			/>
+		{/key}
 	{/if}
 </div>
 
@@ -252,6 +214,12 @@
 		left: 50%;
 		transform: translateX(-50%);
 		z-index: 220;
+	}
+	/* במסך רחב כרטיס הפרטים מתחיל קצת מימין לאמצע, והכפתור נשאר משמאל לו */
+	@media (min-aspect-ratio: 9/10) and (min-width: 800px) {
+		.besideCard {
+			transform: translateX(-92%);
+		}
 	}
 	.toggleBtn {
 		min-height: 44px;
@@ -272,20 +240,5 @@
 	}
 	.fullwidth {
 		width: 100%;
-	}
-	/* התצוגה הקלאסית (SVG) מצפה לרוחב מסך מלא עם חיתוך גלישה כמו בעמוד המקורי */
-	.classicwrap {
-		width: 100vw;
-		overflow-y: hidden;
-	}
-	:global([data-svelte-dialog-content].content) {
-		width: min(92vw, 480px);
-		max-height: 85dvh;
-		overflow-y: auto;
-		border-radius: 1rem;
-		z-index: 222;
-	}
-	:global([data-svelte-dialog-overlay].over) {
-		z-index: 222;
 	}
 </style>
