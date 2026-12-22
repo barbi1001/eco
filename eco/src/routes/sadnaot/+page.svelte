@@ -1,61 +1,14 @@
 <script>
-	import { preventDefault } from 'svelte/legacy';
-
-	import { fade, fly } from 'svelte/transition';
 	import { onMount } from 'svelte';
-	import { Drawer } from 'vaul-svelte';
-	import { quintOut, backOut } from 'svelte/easing';
-	import { page } from '$app/state';
 	import WhatsappButton from '$lib/comonents/whatsappButton.svelte';
 	import HeartScene from '$lib/comonents/HeartScene.svelte';
-	import HeartButton from '$lib/ui/heartButton.svelte';
 	import { Canvas } from '@threlte/core';
 	import Crown3D from '$lib/components/Crown3D.svelte';
-	import { Send, Check } from 'lucide-svelte';
 	import { Head } from 'svead';
-	import { goto } from '$app/navigation';
+	import WorkshopForm from '$lib/comonents/shop/WorkshopForm.svelte';
 
-	let name = $state('');
-	let phone = $state('');
-	let message = $state('');
 	let stars = $state([]);
-	let b = false;
-	let dialogOpen = $state(false);
-	let isLoading = $state(false);
-	let isSuccess = $state(false);
-
-	async function submitForm(event) {
-		if (!name || !phone) return;
-
-		isLoading = true;
-		isSuccess = false;
-		try {
-			// Goes through the server so the Telegram bot token stays private.
-			const res = await fetch('/api/contact', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ name, phone, message, source: 'סדנאות' })
-			});
-
-			if (!res.ok) throw new Error(`Contact request failed: ${res.status}`);
-
-			isSuccess = true;
-
-			// Show success message and close after delay
-			setTimeout(() => {
-				dialogOpen = false;
-				name = '';
-				phone = '';
-				message = '';
-				isSuccess = false;
-			}, 10000);
-		} catch (error) {
-			console.error('Error:', error);
-			alert('אירעה שגיאה, אנא נסי שוב');
-		} finally {
-			isLoading = false;
-		}
-	}
+	let formOpen = $state(false);
 
 	const starCount = 100;
 	const sparkle = 20;
@@ -93,6 +46,10 @@
 	}}
 />
 
+{#if formOpen}
+	<WorkshopForm onclose={() => (formOpen = false)} />
+{/if}
+
 <div class="starshine">
 	{#each stars as star (star.top + star.left)}
 		<div
@@ -102,237 +59,139 @@
 	{/each}
 
 	<div
-		data-vaul-drawer-wrapper
 		class="h-screen overflow-y-auto overflow-x-hidden w-full bg-pinki
     flex flex-col justify-start items-center"
 	>
-		<Drawer.Root bind:open={dialogOpen} shouldScaleBackground>
-			<div class="text-center -mt-44">
-				<div class="crown-container relative h-[32rem] -mb-44">
-					<Canvas>
-						<Crown3D />
-					</Canvas>
+		<div class="text-center -mt-44">
+			<div class="crown-container relative h-[32rem] -mb-44">
+				<Canvas>
+					<Crown3D />
+				</Canvas>
+			</div>
+			<h1 class="text-5xl font-bold mb-3 sparkly-uv font-[MakabiYG]">תכשיט משלי</h1>
+			<p
+				class="sm:px-28 text-2xl mb-6 bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text font-[MakabiYG]"
+			>
+				ברבי מזמינה אותך ליצירת תכשיט בהתאמה אישית <br /> בסטודיו עם נוף פנורמי מרהיב לכינרת, תגלי את
+				הקסם שבעיצוב תכשיטים בעבודת יד, תוך שילוב של טכניקות מסורתיות וחדשניות ומיומנויות מקצועיות.
+			</p>
+			<h2
+				class="text-3xl font-[MakabiYG] mb-4 bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text sparkly-uv pearl-effect"
+			>
+				?איך יוצרות תכשיט בעיצוב אישי
+			</h2>
+			<ul class="benefits-list space-y-5">
+				<li
+					class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
+				>
+					<div class="heart-number ml-2"><span>1</span></div>
+					קובעות תאריך למפגש יצירה ועיצוב
+				</li>
+				<li
+					class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
+				>
+					<div class="heart-number ml-2"><span>2</span></div>
+					מגיעות עם תכשיט לתיקון או רעיון לתכשיט חדש
+				</li>
+				<li
+					class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
+				>
+					<div class="heart-number ml-2"><span>3</span></div>
+					מעצבות ביחד את התכשיט המושלם עבורך
+				</li>
+				<li
+					class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
+				>
+					<div class="heart-number ml-2"><span>4</span></div>
+					מקבלות תכשיט שעוצב במיוחד בשבילך
+				</li>
+			</ul>
+		</div>
+
+		<div class="flex flex-col items-center justify-center align-middle pb-2 mb-2 nod w-full">
+			<button
+				onclick={() => (formOpen = true)}
+				class="p-2 mb-2 focus:outline-none bg-transparent hover:bg-transparent"
+			>
+				<div class="heart-container relative w-full h-[300px] max-w-[400px] -mb-20">
+					<span
+						class="absolute top-8 left-1/2 transform -translate-x-1/2 text-4xl font-extrabold font-[MakabiYG] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text"
+						>להזמנה</span
+					>
+
+					<HeartScene />
 				</div>
-				<h1 class="text-5xl font-bold mb-3 sparkly-uv font-[MakabiYG]">תכשיט משלי</h1>
-				<p
-					class="sm:px-28 text-2xl mb-6 bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text font-[MakabiYG]"
-				>
-					ברבי מזמינה אותך ליצירת תכשיט בהתאמה אישית <br /> בסטודיו עם נוף פנורמי מרהיב לכינרת, תגלי
-					את הקסם שבעיצוב תכשיטים בעבודת יד, תוך שילוב של טכניקות מסורתיות וחדשניות ומיומנויות מקצועיות.
-				</p>
-				<h2
-					class="text-3xl font-[MakabiYG] mb-4 bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text sparkly-uv pearl-effect"
-				>
-					?איך יוצרות תכשיט בעיצוב אישי
-				</h2>
-				<ul class="benefits-list space-y-5">
-					<li
-						class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
-					>
-						<div class="heart-number ml-2"><span>1</span></div>
-						קובעות תאריך למפגש יצירה ועיצוב
-					</li>
-					<li
-						class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
-					>
-						<div class="heart-number ml-2"><span>2</span></div>
-						מגיעות עם תכשיט לתיקון או רעיון לתכשיט חדש
-					</li>
-					<li
-						class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
-					>
-						<div class="heart-number ml-2"><span>3</span></div>
-						מעצבות ביחד את התכשיט המושלם עבורך
-					</li>
-					<li
-						class="bg-pink-50 p-5 rounded-lg shadow-lg border-2 border-pink-200 flex flex-row-reverse gap-2 justify-center text-indigo-600 cool-hover font-bold"
-					>
-						<div class="heart-number ml-2"><span>4</span></div>
-						מקבלות תכשיט שעוצב במיוחד בשבילך
-					</li>
-				</ul>
-			</div>
+			</button>
+			<WhatsappButton text="מפגש עיצוב תכשיטים" rotate={true} />
+		</div>
 
-			<Drawer.Trigger />
-			<div class="flex flex-col items-center justify-center align-middle pb-2 mb-2 nod w-full">
-				<button
-					onclick={() => (dialogOpen = true)}
-					class="p-2 mb-2 focus:outline-none bg-transparent hover:bg-transparent"
-				>
-					<div class="heart-container relative w-full h-[300px] max-w-[400px] -mb-20">
-						<span
-							class="absolute top-8 left-1/2 transform -translate-x-1/2 text-4xl font-extrabold font-[MakabiYG] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text"
-							>להזמנה</span
-						>
-
-						<HeartScene />
-					</div>
-				</button>
-				<WhatsappButton text="מפגש עיצוב תכשיטים" rotate={true} />
-			</div>
-
-			<div class="w-full flex flex-col items-center gap-6 mb-12 sm:px-4">
-				<a
-					href="/customjewelry"
-					class="mt-4 mb-6 mx-4 w-full max-w-md block rounded-3xl overflow-hidden shadow-2xl border border-pink-200 hover:-translate-y-1 transition-transform duration-300"
-				>
-					<div
-						class="flex flex-col items-center justify-center gap-3 px-6 py-8 text-center"
-						style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0f3460 100%);"
-					>
-						<img
-							src="/logo.jpg"
-							alt="לוגו ברבי עיצובים"
-							class="w-20 h-20 rounded-full object-cover shadow-lg border-2 border-[#BF953F]"
-						/>
-						<h3
-							class="text-2xl font-bold font-[MakabiYG] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text"
-						>
-							יצירת תכשיט אונליין בהתאמה אישית
-						</h3>
-						<p class="text-pink-100 text-base font-[MakabiYG]">
-							עצבי את התכשיט שלך מהבית — בחרי סגנון, חומר ועיצוב בדיוק כמו שדמיינת
-						</p>
-						<span
-							class="mt-2 inline-block bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-[#7e22ce] font-bold rounded-full text-lg px-8 py-3 font-[MakabiYG] shadow-lg"
-						>
-							לעיצוב התכשיט שלי ←
-						</span>
-					</div>
-				</a>
-				<a
-					href="https://youtu.be/kdTmSGom5mc?si=SPHN54giFnpz8P8M"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="w-full max-w-full flex justify-center cursor-pointer overflow-ס-hidden box-border"
+		<div class="w-full flex flex-col items-center gap-6 mb-12 sm:px-4">
+			<a
+				href="/customjewelry"
+				class="mt-4 mb-6 mx-4 w-full max-w-md block rounded-3xl overflow-hidden shadow-2xl border border-pink-200 hover:-translate-y-1 transition-transform duration-300"
+			>
+				<div
+					class="flex flex-col items-center justify-center gap-3 px-6 py-8 text-center"
+					style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0f3460 100%);"
 				>
 					<img
-						src="/lehair.jpeg"
-						alt="תמונה"
-						class="w-full max-w-full h-auto object-cover ךע:w-auto md:max-h-[60vh] md:object-contain mb-10"
+						src="/logo.jpg"
+						alt="לוגו ברבי עיצובים"
+						class="w-20 h-20 rounded-full object-cover shadow-lg border-2 border-[#BF953F]"
 					/>
-				</a>
-				{#each ['photo_1_2026-02-24_21-33-11.jpg', 'photo_2_2026-02-24_21-33-11.jpg', 'photo_3_2026-02-24_21-33-11.jpg', 'photo_4_2026-02-24_21-33-11.jpg', 'photo_5_2026-02-24_21-33-11.jpg', 'photo_6_2026-02-24_21-33-11.jpg', 'photo_7_2026-02-24_21-33-11.jpg', 'photo_8_2026-02-24_21-33-11.jpg'] as img}
-					<div
-						class="w-full max-w-4xl flex justify-center items-center bg-white/50 sm:rounded-3xl shadow-lg border-y border-pink-200 sm:border"
+					<h3
+						class="text-2xl font-bold font-[MakabiYG] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text"
 					>
-						<img src="/{img}" alt="מידע נוסף" class="w-full h-auto object-contain sm:rounded-3xl" />
-					</div>
-				{/each}
-			</div>
-
-			<div class="flex flex-col items-center justify-center mb-24 w-full px-4">
-				<h3
-					class="text-3xl font-[MakabiYG] mb-6 text-center bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text sparkly-uv pearl-effect"
-				>
-					מוכנה ליצור את התכשיט שלך?
-				</h3>
-				<button
-					onclick={() => (dialogOpen = true)}
-					class="z-[10] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-[#7e22ce] font-bold rounded-full text-2xl px-10 py-4 text-center hover:to-pink-600 hover:from-pink-600 hover:via-[#FCF6BA] transition-all duration-300 hover:opacity-90 shadow-xl transform hover:-translate-y-1 mb-6 font-[MakabiYG]"
-				>
-					לתיאום פגישה
-				</button>
-				<!-- Adjusting with -ml-[30px] because the WhatsappButton component has a built-in margin-left: 30px !-->
-				<div class="flex flex-col items-center justify-center pb-2 mt-2 w-full -ml-[30px]">
-					<WhatsappButton text="אני מעוניינת לתאם מפגש עיצוב תכשיטים" rotate={false} />
+						יצירת תכשיט אונליין בהתאמה אישית
+					</h3>
+					<p class="text-pink-100 text-base font-[MakabiYG]">
+						עצבי את התכשיט שלך מהבית — בחרי סגנון, חומר ועיצוב בדיוק כמו שדמיינת
+					</p>
+					<span
+						class="mt-2 inline-block bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-[#7e22ce] font-bold rounded-full text-lg px-8 py-3 font-[MakabiYG] shadow-lg"
+					>
+						לעיצוב התכשיט שלי ←
+					</span>
 				</div>
+			</a>
+			<a
+				href="https://youtu.be/kdTmSGom5mc?si=SPHN54giFnpz8P8M"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="w-full max-w-full flex justify-center cursor-pointer overflow-ס-hidden box-border"
+			>
+				<img
+					src="/lehair.jpeg"
+					alt="תמונה"
+					class="w-full max-w-full h-auto object-cover ךע:w-auto md:max-h-[60vh] md:object-contain mb-10"
+				/>
+			</a>
+			{#each ['photo_1_2026-02-24_21-33-11.jpg', 'photo_2_2026-02-24_21-33-11.jpg', 'photo_3_2026-02-24_21-33-11.jpg', 'photo_4_2026-02-24_21-33-11.jpg', 'photo_5_2026-02-24_21-33-11.jpg', 'photo_6_2026-02-24_21-33-11.jpg', 'photo_7_2026-02-24_21-33-11.jpg', 'photo_8_2026-02-24_21-33-11.jpg'] as img}
+				<div
+					class="w-full max-w-4xl flex justify-center items-center bg-white/50 sm:rounded-3xl shadow-lg border-y border-pink-200 sm:border"
+				>
+					<img src="/{img}" alt="מידע נוסף" class="w-full h-auto object-contain sm:rounded-3xl" />
+				</div>
+			{/each}
+		</div>
 
-				<Drawer.Portal>
-					<Drawer.Overlay class="fixed inset-0 bg-black/40" />
-					<Drawer.Content
-						class="z-50 fixed bottom-0 left-0 right-0 mt-24 flex h-[96%] flex-col rounded-t-[10px] bg-zinc-100 border-t-2 border-pink-700"
-					>
-						<div class="flex-1 rounded-t-[10px] bg-pinki p-4 z-[51]" dir="rtl">
-							<div class="mx-auto h-1.5 starshine">
-								{#each stars as star (star.top + star.left)}
-									<div
-										class=" shine {star.size}"
-										style="top: {star.top}%; left: {star.left}%; animation-delay: {star.delay}s;"
-									></div>
-								{/each}
-								<div class="mx-auto max-w-md text-center">
-									<Drawer.Title
-										class="mb-4 text-2xl font-[MakabiYG] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text sparkly-uv"
-										>כמה פרטים כדי שהמפגש יהיה מושלם</Drawer.Title
-									>
-									{#if b == false}
-										<div class="">
-											<h2
-												class="text-lg font-medium bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#d462cb] text-transparent bg-clip-text mb-4 sparkly-uv pearl-effect"
-											>
-												השאירי פרטים ואני אחזור אלייך בהקדם!
-											</h2>
-											<form class="flex flex-col space-y-4" onsubmit={preventDefault(submitForm)}>
-												<input
-													class="text-indigo-600 bg-gray-50 border-2 border-transparent bg-clip-padding text-sm rounded-lg block w-full p-3 transition-all duration-300 hover:bg-opacity-90 focus:outline-none focus:ring-2 focus:ring-[#BF953F] focus:border-transparent bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] bg-opacity-10"
-													type="text"
-													placeholder="שם מלא"
-													bind:value={name}
-													required
-													dir="rtl"
-												/>
-												<input
-													class="text-indigo-600 bg-gray-50 border-2 border-transparent bg-clip-padding text-sm rounded-lg block w-full p-3 transition-all duration-300 hover:bg-opacity-90 focus:outline-none focus:ring-2 focus:ring-[#BF953F] focus:border-transparent bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] bg-opacity-10"
-													type="tel"
-													placeholder="טלפון נייד"
-													bind:value={phone}
-													required
-													dir="rtl"
-													pattern="[0-9]*"
-													inputmode="numeric"
-												/>
-												<textarea
-													class="text-indigo-600 bg-gray-50 border-2 border-transparent bg-clip-padding text-sm rounded-lg block w-full p-3 transition-all duration-300 hover:bg-opacity-90 focus:outline-none focus:ring-2 focus:ring-[#BF953F] focus:border-transparent bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] bg-opacity-10 min-h-[100px] resize-y"
-													placeholder="הודעה (אופציונלי)"
-													bind:value={message}
-													dir="rtl"
-												></textarea>
-												<button
-													class="z-[1000] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-gray-900 font-medium rounded-lg text-base px-6 py-3 text-center
-                                  hover:to-pink-600 hover:from-pink-600 hover:via-[#FCF6BA] transition-all duration-300 hover:opacity-70 focus:ring-4 focus:ring-[#BF953F] focus:ring-opacity-50 transform hover:-translate-y-0.5 disabled:opacity-50 flex items-center justify-center gap-2 relative overflow-hidden"
-													type="submit"
-													disabled={!name || !phone || isLoading}
-												>
-													{#if isSuccess}
-														<div
-															class="success-container"
-															in:fly={{ y: 20, duration: 400, easing: backOut }}
-															out:fade
-														>
-															<Check class="check-icon" size={24} />
-															<span class="inline-block">נשלח בהצלחה!</span>
-														</div>
-													{:else}
-														<Send class="send-icon {isLoading ? 'send-loading' : ''}" size={20} />
-														{#if isLoading}
-															<span class="inline-block">שולח...</span>
-														{:else}
-															<span class="inline-block">לשליחת פרטים</span>
-														{/if}
-													{/if}
-												</button>
-											</form>
-										</div>
-									{:else}
-										תכף
-									{/if}
-									{#if isSuccess}
-										<button
-											onclick={() => goto('/')}
-											class="z-[1000] mt-4 bg-transparent text-white font-bold rounded-lg text-lg px-6 py-3 transition-all duration-300 hover:opacity-90 focus:outline-none focus:ring-4
-         focus:ring-[#22c55e] focus:ring-opacity-50 transform hover:-translate-y-0.5"
-										>
-											<HeartButton text="לדף הבית" className="text-white" />
-										</button>
-									{/if}
-								</div>
-							</div>
-						</div>
-					</Drawer.Content>
-				</Drawer.Portal>
-			</div></Drawer.Root
-		>
+		<div class="flex flex-col items-center justify-center mb-24 w-full px-4">
+			<h3
+				class="text-3xl font-[MakabiYG] mb-6 text-center bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-transparent bg-clip-text sparkly-uv pearl-effect"
+			>
+				מוכנה ליצור את התכשיט שלך?
+			</h3>
+			<button
+				onclick={() => (formOpen = true)}
+				class="z-[10] bg-gradient-to-r from-[#BF953F] via-[#FCF6BA] to-[#B38728] text-[#7e22ce] font-bold rounded-full text-2xl px-10 py-4 text-center hover:to-pink-600 hover:from-pink-600 hover:via-[#FCF6BA] transition-all duration-300 hover:opacity-90 shadow-xl transform hover:-translate-y-1 mb-6 font-[MakabiYG]"
+			>
+				לתיאום פגישה
+			</button>
+			<!-- Adjusting with -ml-[30px] because the WhatsappButton component has a built-in margin-left: 30px !-->
+			<div class="flex flex-col items-center justify-center pb-2 mt-2 w-full -ml-[30px]">
+				<WhatsappButton text="אני מעוניינת לתאם מפגש עיצוב תכשיטים" rotate={false} />
+			</div>
+		</div>
 	</div>
 </div>
 
@@ -438,62 +297,6 @@
 		100% {
 			transform: scale(0.3) rotate(0deg);
 			opacity: 0;
-		}
-	}
-	.send-icon {
-		display: inline-block;
-		margin-left: 8px;
-	}
-
-	.send-loading {
-		animation: sendLoading 1.5s infinite;
-	}
-
-	@keyframes sendLoading {
-		0% {
-			transform: translateX(0) rotate(0);
-			opacity: 1;
-		}
-		50% {
-			transform: translateX(50px) rotate(15deg);
-			opacity: 0;
-		}
-		51% {
-			transform: translateX(-50px) rotate(-15deg);
-			opacity: 0;
-		}
-		100% {
-			transform: translateX(0) rotate(0);
-			opacity: 1;
-		}
-	}
-
-	.success-container {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		background: linear-gradient(to right, #4ade80, #22c55e);
-		color: white;
-		justify-content: center;
-	}
-
-	.check-icon {
-		animation: checkmark 0.4s cubic-bezier(0.65, 0, 0.45, 1) forwards;
-	}
-
-	@keyframes checkmark {
-		0% {
-			transform: scale(0) rotate(-45deg);
-			opacity: 0;
-		}
-		100% {
-			transform: scale(1) rotate(0);
-			opacity: 1;
 		}
 	}
 </style>
