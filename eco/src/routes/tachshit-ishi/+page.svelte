@@ -378,13 +378,15 @@
 					{@const sx = 160 + sr * Math.cos(sAngle)}
 					{@const sy = 160 + sr * Math.sin(sAngle)}
 					{@const scale = 0.75 + (i % 3) * 0.35}
-					<path
-						class="svg-sparkle"
-						d="M0,-6 L1.6,-1.6 L6,0 L1.6,1.6 L0,6 L-1.6,1.6 L-6,0 L-1.6,-1.6 Z"
-						fill="#fffdf3"
-						transform="translate({sx},{sy}) scale({scale})"
-						style="animation-delay:{i * 0.4}s"
-					/>
+					<!-- placed by the group: the twinkle animation replaces any transform on the path itself -->
+					<g transform="translate({sx},{sy}) scale({scale})">
+						<path
+							class="svg-sparkle"
+							d="M0,-6 L1.6,-1.6 L6,0 L1.6,1.6 L0,6 L-1.6,1.6 L-6,0 L-1.6,-1.6 Z"
+							fill="#fffdf3"
+							style="animation-delay:{i * 0.4}s"
+						/>
+					</g>
 				{/each}
 			</svg>
 		</div>
