@@ -1,88 +1,24 @@
-# Custom Jewelry Designer - Component Structure
+# The jewelry designer
 
-This directory contains all components for the Custom Jewelry Designer system.
+Two pages, in the 3D boutique of the shop:
 
-## Directory Structure
+- `/tachshit-ishi` is the way in: `AtelierRoom.svelte`, a room with a sample bracelet to play
+  with, and the explanations under it.
+- `/customjewelry` is the designer. The step is in the store, and each has its own part:
+  `TemplateGallery` (which jewel), `DesignerRoom` with `BenchPanel` (beads, name, size) or
+  `ReceiptPanel` (summary), and `JewelOrder` (the order form of the shop).
 
-```
-eco/src/lib/
-├── types/
-│   └── jewelry.ts              # TypeScript interfaces and types
-├── stores/
-│   └── jewelryDesigner.ts      # Svelte stores for state management
-├── utils/
-│   └── jewelryHelpers.ts       # Utility functions and helpers
-├── api/
-│   └── strapiClient.ts         # Strapi API client and endpoints
-└── components/jewelry/
-    ├── index.ts                # Component exports
-    ├── LoadingSpinner.svelte   # Loading indicator component
-    ├── ErrorMessage.svelte     # Error display component
-    ├── JewelryDesignerPage.svelte    # Main page component (to be created)
-    ├── WelcomeScreen.svelte          # Welcome screen (to be created)
-    ├── TemplateGallery.svelte        # Template selection (to be created)
-    ├── DesignCanvas.svelte           # Interactive design workspace (to be created)
-    ├── ComponentSelector.svelte      # Component selection modal (to be created)
-    ├── DesignPreview.svelte          # Design preview and export (to be created)
-    └── OrderForm.svelte              # Order form and submission (to be created)
-```
+What a jewel looks like:
 
-## Core Interfaces
+- `utils/jewelLayout.ts` says where every piece of a design goes. The 3D scene, the flat
+  drawing for browsers without WebGL and the admin's viewer all follow it.
+- `boutique/jewel.js` builds the jewel, `boutique/atelier.js` the room around it, and
+  `boutique/studio-layouts.js` has the measurements of both rooms.
+- `boutique/photographer.js` takes the small pictures of pieces and templates, and the one that
+  goes with an order. `pictures.svelte.ts` keeps them.
 
-### JewelryTemplate
-Represents a jewelry template with positions for customization.
+The still images in `img/studio` come from these scenes, see `boutique/poster.js`. Render them
+again when a scene changes.
 
-### JewelryComponent  
-Represents individual components (beads, charms, pendants) that can be placed on templates.
-
-### DesignState
-Manages the current design state including selected template and components.
-
-## State Management
-
-The system uses Svelte stores for centralized state management:
-
-- `currentStep`: Current step in the design process
-- `selectedTemplate`: Currently selected jewelry template
-- `designState`: Complete design configuration
-- `availableTemplates`: Templates loaded from Strapi
-- `availableComponents`: Components loaded from Strapi
-
-## API Integration
-
-The `strapiClient.ts` provides:
-- Template fetching and management
-- Component loading and filtering
-- Order submission and file upload
-- Error handling and retry logic
-
-## Utility Functions
-
-The `jewelryHelpers.ts` includes:
-- Data transformation between Strapi and internal formats
-- Component filtering and compatibility checking
-- SVG manipulation and preview generation
-- Price calculations and validation
-
-## Usage
-
-```typescript
-import { 
-  JewelryDesignerPage,
-  WelcomeScreen,
-  TemplateGallery 
-} from '$lib/components/jewelry';
-
-import { 
-  currentStep,
-  selectedTemplate,
-  jewelryDesignerActions 
-} from '$lib/stores/jewelryDesigner';
-```
-
-## Next Steps
-
-1. Create the main page component and route
-2. Implement individual screen components
-3. Add Strapi content types and sample data
-4. Test the complete user flow
+The templates and the pieces come from Strapi. `utils/designMemory.ts` is what the browser
+remembers: the design in progress, and what was strung on the landing page.

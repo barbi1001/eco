@@ -11,4 +11,5 @@ export const address = writable({
 		city: "",
 		teur: "",
 		sadna: "",
+		design: "",
 	})

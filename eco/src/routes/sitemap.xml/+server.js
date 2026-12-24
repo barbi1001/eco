@@ -1,5 +1,7 @@
 import * as sitemap from 'super-sitemap';
 import { PUBLIC_STRAPI_URL } from '$lib/config/strapi';
+import { ORIGIN } from '$lib/config/site.js';
+import { DEFAULT, PUBLISHED, TRANSLATED, pathIn } from '$lib/i18n/languages.js';
 
 export const prerender = false;
 
@@ -33,13 +35,27 @@ const PAGES = {
   '/rikma': { changefreq: 'monthly', priority: 0.6 }
 };
 
+/** Categories and items are the only addresses that are numbers. */
+const routeOf = (path) =>
+  path.replace(/^\/\d+\/\d+$/, '/[category]/[item]').replace(/^\/\d+$/, '/[category]');
+
+/** A page that is translated is listed once in every published language, each naming the others. */
+function inEveryLanguage(entry) {
+  if (PUBLISHED.length < 2 || !TRANSLATED.has(routeOf(entry.path))) return [entry];
+  const alternates = [
+    ...PUBLISHED.map((lang) => ({ lang, path: pathIn(lang, entry.path) })),
+    { lang: 'x-default', path: pathIn(DEFAULT, entry.path) }
+  ];
+  return PUBLISHED.map((lang) => ({ ...entry, path: pathIn(lang, entry.path), alternates }));
+}
+
 export const GET = async () => {
   const { categories, itemPairs } = await fetchCategories();
 
   return await sitemap.response({
-    origin: 'https://barbracha.vercel.app',
-    // The pages come from src/routes, so none of them has to be added by hand.
-    processPaths: (paths) => paths.map((entry) => ({ ...entry, ...PAGES[entry.path] })),
+    origin: ORIGIN,
+    processPaths: (paths) =>
+      paths.map((entry) => ({ ...entry, ...PAGES[entry.path] })).flatMap(inEveryLanguage),
     // Without this the whole sitemap fails, because nothing here lists the orders of /admin.
     excludeRoutePatterns: ['^/admin', '^/dev-item-test'],
     paramValues: {

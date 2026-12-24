@@ -25,12 +25,15 @@ export function hasStrapiToken(): boolean {
 const PATIENCE_MS = 10_000;
 
 /**
- * Adds an entry to a collection. Throws when Strapi did not take it.
+ * Adds an entry to a collection and gives its id. Throws when Strapi did not take it.
  *
  * Strapi refuses a request with an outdated token even when every visitor may add to the
  * collection, so such a request is repeated without the token.
  */
-export async function addEntry(collection: string, data: Record<string, unknown>): Promise<void> {
+export async function addEntry(
+	collection: string,
+	data: Record<string, unknown>
+): Promise<number | null> {
 	const post = (headers: HeadersInit) =>
 		fetch(`${STRAPI_URL}/api/${collection}`, {
 			method: 'POST',
@@ -49,6 +52,8 @@ export async function addEntry(collection: string, data: Record<string, unknown>
 		const reason = await response.json().catch(() => null);
 		throw new Error(`Strapi answered ${response.status}: ${reason?.error?.message ?? ''}`);
 	}
+	const answer = await response.json().catch(() => null);
+	return answer?.data?.id ?? null;
 }
 
 export interface Piece {
