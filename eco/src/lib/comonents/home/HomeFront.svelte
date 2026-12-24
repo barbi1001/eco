@@ -1,13 +1,15 @@
 <script>
 	/** Shop front of the home page: doors that open onto the categories of the shop. */
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
+	import { i18n } from '$lib/i18n';
 	import { HOME, FADE_MS } from '$lib/boutique/layouts.js';
 	import Boutique from '$lib/comonents/shop/Boutique.svelte';
 	import Still from '$lib/comonents/shop/Still.svelte';
 	import At from '$lib/comonents/shop/At.svelte';
 	import WhatsappIcon from '$lib/comonents/shop/WhatsappIcon.svelte';
+	import LanguageSwitch from '$lib/comonents/LanguageSwitch.svelte';
 	import { whatsapp, fitText } from '$lib/comonents/shop/shop.js';
 	import closedWide from '$lib/img/home/closed-wide.webp';
 	import closedTall from '$lib/img/home/closed-tall.webp';
@@ -18,6 +20,10 @@
 
 	/** @type {{ items: { name: string, href: string, cta: string }[] }} */
 	let { items } = $props();
+
+	const text = $derived(i18n.t.home);
+	/** The side the next category is on: 1 is right. Hebrew and Arabic go on to the left. */
+	const onward = $derived(i18n.direction === 'rtl' ? -1 : 1);
 
 	let open = $state(false);
 	let index = $state(0);
@@ -50,13 +56,19 @@
 	}
 	function step(direction) {
 		index = (index + direction + items.length) % items.length;
-		scene?.setCategory(current.name, direction);
+		scene?.setCategory(current.name, -direction * onward);
 	}
+	// The sign of the scene is not part of the page, so it is told when the language changes.
+	$effect(() => {
+		i18n.language;
+		untrack(() => scene?.setCategory(current.name));
+	});
 	function onHit(name) {
 		if (name === 'door') setOpen(!open);
 		else if (!open) return;
-		else if (name === 'prev') step(-1);
-		else if (name === 'next') step(1);
+		// The scene names its arrows as Hebrew reads: 'prev' is the one on the right.
+		else if (name === 'prev') step(onward);
+		else if (name === 'next') step(-onward);
 		else if (name === 'enter') {
 			scene?.spin();
 			goto(current.href);
@@ -104,17 +116,13 @@
 			<Still
 				wide={closedWide}
 				tall={closedTall}
-				alt="חזית הבוטיק של ברבי: פפיון ענק עם האות B ושובל פנינים, גגון פסים ושתי דלתות עם ידיות פפיון"
+				alt={text.closedAlt}
 				priority
 			/>
 			{#if open && !live}
 				<!-- When the scene takes over, this stays underneath until the scene has faded in. -->
 				<div out:fade={live ? { delay: FADE_MS, duration: 1 } : { duration: 0 }}>
-					<Still
-						wide={openWide}
-						tall={openTall}
-						alt="דלתות הבוטיק פתוחות, ובפנים כתר על במת פנינים"
-					/>
+					<Still wide={openWide} tall={openTall} alt={text.openAlt} />
 					<At place={(D) => ({ ...D.sign, z: D.sign.z + 0.4, w: D.sign.width, h: D.sign.height })}>
 						<span
 							class="shop-lettering sign"
@@ -128,41 +136,39 @@
 		{/snippet}
 
 		{#if open}
-			<At place={arrow(1)}>
-				<button class="shop-spot" onclick={() => step(-1)} aria-label="לקטגוריה הקודמת"></button>
+			<At place={arrow(-onward)}>
+				<button class="shop-spot" onclick={() => step(-1)} aria-label={text.previous}></button>
 			</At>
-			<At place={arrow(-1)}>
-				<button class="shop-spot" onclick={() => step(1)} aria-label="לקטגוריה הבאה"></button>
+			<At place={arrow(onward)}>
+				<button class="shop-spot" onclick={() => step(1)} aria-label={text.next}></button>
 			</At>
 		{:else}
 			<At place={handles}>
-				<button
-					class="shop-spot"
-					onclick={() => setOpen(true)}
-					aria-label="ידיות הפפיונים, לפתיחת הדלתות"
-				></button>
+				<button class="shop-spot" onclick={() => setOpen(true)} aria-label={text.handles}></button>
 			</At>
 		{/if}
 
+		<div class="languages"><LanguageSwitch /></div>
+
 		<div class="shop-dock">
 			<div class="bar shop-bar shop-paper" bind:this={dock}>
-				<h1 class="shop-title">עיצוב אישי ואומנות בטבריה</h1>
+				<h1 class="shop-title">{text.title}</h1>
 				{#if open}
 					<p class="count" role="status">
 						<span class="sr-only">{current.name},</span>
-						{index + 1} מתוך {items.length}
+						{text.count(index + 1, items.length)}
 					</p>
-					<button class="close" onclick={() => setOpen(false)}>לסגור את הדלתות</button>
+					<button class="close" onclick={() => setOpen(false)}>{text.close}</button>
 					<a class="shop-gold" href={current.href} onclick={() => scene?.spin()}>{current.cta}</a>
 				{:else}
-					<button class="shop-gold" onclick={() => setOpen(true)}>לפתוח את החנות</button>
+					<button class="shop-gold" onclick={() => setOpen(true)}>{text.open}</button>
 				{/if}
 				<a
 					class="shop-whatsapp"
-					href={whatsapp('אשמח לקבוע איתך פגישה ליצירת תכשיט בעיצוב אישי')}
+					href={whatsapp(text.message, i18n.t.hello)}
 					target="_blank"
 					rel="noopener noreferrer"
-					aria-label="לכתוב לברבי בוואטסאפ"
+					aria-label={text.chat}
 				>
 					<WhatsappIcon />
 				</a>
@@ -185,6 +191,11 @@
 		.front {
 			--height: 100dvh;
 		}
+	}
+	.languages {
+		position: absolute;
+		top: 14px;
+		left: 14px;
 	}
 	.sign {
 		font-size: calc((var(--wide-size) * var(--wide) + var(--tall-size) * var(--tall)) * var(--u));
@@ -240,6 +251,10 @@
 
 	/* Portrait: the title goes above the buttons */
 	@media (max-aspect-ratio: 9/10) {
+		.languages {
+			top: 8px;
+			left: 8px;
+		}
 		.front {
 			--covered: 134px;
 		}

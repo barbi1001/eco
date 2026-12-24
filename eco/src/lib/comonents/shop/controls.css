@@ -74,7 +74,8 @@
 	justify-content: center;
 	gap: 26px;
 	max-width: 100%;
-	padding: 6px 32px 10px 10px;
+	padding-block: 6px 10px;
+	padding-inline: 32px 10px;
 	border-radius: 38px;
 }
 
@@ -114,7 +115,8 @@
 	}
 	.shop-bar {
 		gap: 14px;
-		padding: 4px 18px 7px 6px;
+		padding-block: 4px 7px;
+		padding-inline: 18px 6px;
 	}
 	.shop-bar .shop-gold {
 		min-width: 0;

@@ -1,17 +1,19 @@
 <script>
 	import { onMount } from 'svelte';
-	import { Head } from 'svead';
 	import { PUBLIC_STRAPI_URL } from '$lib/config/strapi';
+	import { i18n, link, localized } from '$lib/i18n';
+	import Seo from '$lib/comonents/Seo.svelte';
 	import HomeFront from '$lib/comonents/home/HomeFront.svelte';
 	import fallback from '$lib/data/fruntpage.json';
 
-	const pages = [
-		{ name: 'סדנאות', href: '/sadnaot', cta: 'כניסה לסדנאות' },
-		{ name: 'צרי עיצוב משלך', href: '/tachshit-ishi', cta: 'צרי עיצוב משלך' }
-	];
+	const text = $derived(i18n.t.home);
+	const pages = $derived([
+		{ name: text.workshops.name, href: link('/sadnaot'), cta: text.workshops.enter },
+		{ name: text.design.name, href: link('/tachshit-ishi'), cta: text.design.enter }
+	]);
 	const fromCategory = ({ id, attributes }) => {
-		const name = attributes?.name?.trim();
-		return name ? [{ name, href: `/${id}`, cta: `כניסה ל${name}` }] : [];
+		const name = localized(attributes, 'name');
+		return name ? [{ name, href: link(`/${id}`), cta: text.enter(name) }] : [];
 	};
 
 	let categories = $state([]);
@@ -29,23 +31,6 @@
 	});
 </script>
 
-<Head
-	title="BarB | עיצוב אישי ואומנות בטבריה – סדנאות תכשיטים בצפון ישראל"
-	description="ברבי עיצובים – סטודיו לעיצוב אישי ואומנות בטבריה, צפון ישראל. סדנאות עיצוב תכשיטים בהתאמה אישית עם נוף מרהיב לכינרת. גלי את עולם האומנות והיצירה."
-	canonical="https://barbracha.vercel.app/"
-	openGraph={{
-		title: 'BarB | עיצוב אישי ואומנות בטבריה – סדנאות תכשיטים צפון ישראל',
-		description:
-			'סטודיו לעיצוב אישי ואומנות בטבריה. סדנאות יצירת תכשיטים בעבודת יד עם נוף לכינרת. הצטרפי לחוויה יצירתית ייחודית בצפון ישראל.',
-		url: 'https://barbracha.vercel.app/',
-		siteName: 'BarB עיצוב אישי ואומנותי',
-		image: {
-			url: 'https://res.cloudinary.com/barb1/image/upload/v1672529650/%D7%A6%D7%99%D7%9C%D7%95%D7%9D_%D7%9E%D7%A1%D7%9A_20221108_142006_tmkrfo.png',
-			width: 1080,
-			height: 1080,
-			alt: 'ברבי עיצובים – עיצוב אישי ואומנות בטבריה, צפון ישראל'
-		}
-	}}
-/>
+<Seo {...text.seo} />
 
 <HomeFront {items} />

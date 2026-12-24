@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Font } from 'three/examples/jsm/loaders/FontLoader.js';
 import fontData from './font.json';
+import { joined } from './arabic.js';
 import monogramData from './monogram.json';
 
 const font = new Font(fontData);
@@ -639,12 +640,13 @@ function cleanShapes(face, str, size, cs = 4) {
 	}
 	return out;
 }
-const HEBREW = /[\u0590-\u05FF]/;
+const ARABIC = /[\u0600-\u06FF]/;
+const RIGHT_TO_LEFT = /[\u0590-\u06FF\uFE70-\uFEFC]/;
 const LTR_RUN = /([A-Za-z0-9](?:[A-Za-z0-9 .,'&-]*[A-Za-z0-9])?)/;
 const MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[' };
-/** The font lays glyphs out left to right, so Hebrew is handed over already reversed. */
+/** The font lays glyphs out left to right, so Hebrew and Arabic are handed over already reversed. */
 function visualOrder(text) {
-	if (!HEBREW.test(text)) return text;
+	if (!RIGHT_TO_LEFT.test(text)) return text;
 	return text
 		.split(LTR_RUN)
 		.reverse()
@@ -662,13 +664,23 @@ function visualOrder(text) {
 const printable = (face, text) =>
 	[...text.replace(/\s+/g, ' ').trim()].filter((ch) => face.data.glyphs[ch]).join('');
 
+/** MakabiYG with the Arabic letters it lacks, once `lettersFor` has fetched them. */
+let arabic = null;
+/** Resolves when `text` can be written; only the first Arabic text has anything to wait for. */
+export async function lettersFor(text) {
+	if (arabic || !ARABIC.test(text)) return;
+	const { default: letters } = await import('./arabic.json');
+	arabic = new Font({ ...fontData, glyphs: { ...fontData.glyphs, ...letters.glyphs } });
+}
+
 /** Raised lettering, in MakabiYG unless given another `face`, made smaller when it does not fit `maxW` and `maxH`. */
 export function text3d(
 	M,
 	str,
-	{ face = font, size = 1, depth = 0.16, mat, maxW = Infinity, maxH = Infinity, bevel = 0.028 } = {}
+	{ face = arabic ?? font, size = 1, depth = 0.16, mat, maxW = Infinity, maxH = Infinity, bevel = 0.028 } = {}
 ) {
-	const g = new THREE.ExtrudeGeometry(cleanShapes(face, visualOrder(printable(face, str)), size), {
+	const line = visualOrder(printable(face, joined(str)));
+	const g = new THREE.ExtrudeGeometry(cleanShapes(face, line, size), {
 		depth,
 		bevelEnabled: true,
 		bevelThickness: bevel * size * 1.3,
