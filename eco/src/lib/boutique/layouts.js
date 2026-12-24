@@ -88,7 +88,7 @@ export const HOME = {
 		stand: { R: 1.75, h: 1.3 },
 		crown: { R: 1.2, h: 2.0 },
 		sign: { width: 4.3, height: 0.98, y: 1.12, z: 0.95, text: 0.62, maxText: 3.6 },
-		nav: { x: 3.35, y: 4.1, z: 1.0, size: 0.72 },
+		nav: { x: 2.86, y: 3.95, z: 1.25, size: 1.16 },
 		view: {
 			y: 6.7,
 			lookY: 6.5,
