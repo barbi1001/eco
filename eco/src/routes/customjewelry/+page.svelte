@@ -1,139 +1,203 @@
 <script lang="ts">
+	/**
+	 * The jewelry designer. First the jewel is chosen in the gallery; then it is put together
+	 * in the 3D room, where the summary and the order form are as well.
+	 */
 	import { onMount } from 'svelte';
-	import { fade, fly } from 'svelte/transition';
-	import { quintOut } from 'svelte/easing';
 	import { Head } from 'svead';
-
-	// Import stores and types
+	import { DesignStep, type JewelryTemplate } from '$lib/types/jewelry';
+	import { componentsApi, templatesApi } from '$lib/api/strapiClient';
 	import {
+		availableComponents,
+		availableTemplates,
+		braceletConfiguration,
 		currentStep,
-		jewelryDesignerActions,
-		designerError,
 		designerNotice,
 		designState,
-		totalPrice,
+		isDesignComplete,
+		jewelryDesignerActions as actions,
+		saveFailed,
 		selectedTemplate,
-		braceletConfiguration,
-		hasRecoveredSession,
-		recoveryTimestamp,
-		saveFailed
+		totalPrice
 	} from '$lib/stores/jewelryDesigner';
-	import { DesignStep } from '$lib/types/jewelry';
-
-	// Import components
-	import WelcomeScreen from '$lib/components/jewelry/WelcomeScreen.svelte';
+	import { isBracelet, slotsOf } from '$lib/utils/jewelLayout';
+	import { takeWish, type Wish } from '$lib/utils/designMemory';
+	import '$lib/comonents/shop/controls.css';
+	import '$lib/comonents/shop/studio.css';
 	import TemplateGallery from '$lib/components/jewelry/TemplateGallery.svelte';
-	import DesignWorkspace from '$lib/components/jewelry/DesignWorkspace.svelte';
-	import DesignPreview from '$lib/components/jewelry/DesignPreview.svelte';
-	import OrderForm from '$lib/components/jewelry/OrderForm.svelte';
-	import SuccessScreen from '$lib/components/jewelry/SuccessScreen.svelte';
-	import ErrorMessage from '$lib/components/jewelry/ErrorMessage.svelte';
-	import RecoveryNotification from '$lib/components/jewelry/RecoveryNotification.svelte';
-	import AutoSaveIndicator from '$lib/components/jewelry/AutoSaveIndicator.svelte';
+	import DesignerRoom from '$lib/components/jewelry/DesignerRoom.svelte';
+	import DesignerSteps from '$lib/components/jewelry/DesignerSteps.svelte';
+	import BenchPanel from '$lib/components/jewelry/BenchPanel.svelte';
+	import ReceiptPanel from '$lib/components/jewelry/ReceiptPanel.svelte';
+	import JewelOrder from '$lib/components/jewelry/JewelOrder.svelte';
+	import { receiptOf } from '$lib/components/jewelry/receipt';
+	import { portrait, takePieces, takeTemplates } from '$lib/components/jewelry/pictures.svelte';
 
-	// Component state using Svelte 5 runes
-	let mounted = $state(false);
-	let isSubmittingOrder = $state(false);
-	/** Components dropped on restore because they no longer exist in the catalogue. */
-	let droppedOnRestore = $state(0);
+	/* ---------- the catalogue ---------- */
+	let loading = $state(true);
+	let noTemplates = $state(false);
+	let noComponents = $state(false);
 
-	onMount(async () => {
-		mounted = true;
-
-		// Restoring re-fetches the template from Strapi, so it is async now.
-		const result = await jewelryDesignerActions.loadFromLocalStorage();
-
-		if (result.restored) {
-			droppedOnRestore = result.droppedCount ?? 0;
-
-			// Auto-dismiss recovery notification after 5 seconds
-			setTimeout(() => {
-				jewelryDesignerActions.dismissRecoveryNotification();
-			}, 5000);
+	async function loadTemplates() {
+		loading = true;
+		noTemplates = false;
+		try {
+			$availableTemplates = await templatesApi.getAll();
+		} catch (error) {
+			console.error('The templates were not loaded', error);
+			noTemplates = true;
+		} finally {
+			loading = false;
 		}
-	});
-
-	// Handle navigation between steps
-	function handleStepChange(step: DesignStep) {
-		jewelryDesignerActions.setStep(step);
 	}
+	async function loadComponents() {
+		noComponents = false;
+		try {
+			$availableComponents = await componentsApi.getAll();
+		} catch (error) {
+			console.error('The components were not loaded', error);
+			noComponents = true;
+		}
+	}
+	const load = async () => {
+		await Promise.all([loadTemplates(), loadComponents()]);
+	};
 
-	// Handle errors
-	function handleError(error: any) {
-		console.error('Jewelry Designer Error:', error);
-		jewelryDesignerActions.setError({
-			type: 'unknown',
-			message: 'אירעה שגיאה בלתי צפויה. אנא נסי שוב.',
-			details: error
+	onMount(() => {
+		start();
+		return () => actions.clearNotice();
+	});
+	async function start() {
+		const wish = takeWish();
+		if (wish) {
+			await load();
+			if (fulfil(wish)) return;
+		}
+		const [{ restored, droppedCount }] = await Promise.all([
+			actions.loadFromLocalStorage(),
+			wish || load()
+		]);
+		if (!restored) return;
+		// Nothing was put on it yet: it opens like the first time.
+		if (!placed.size) return go(DesignStep.TEMPLATE_SELECTION);
+		actions.setNotice({
+			level: 'info',
+			message: droppedCount
+				? 'העיצוב שלך חיכה כאן. חלק מהחרוזים כבר לא במלאי, ואפשר לבחור אחרים במקומם'
+				: 'העיצוב שלך חיכה כאן, אפשר להמשיך'
 		});
 	}
 
-	// Handle order submission
-	async function handleOrderSubmit(orderData: {
-		name: string;
-		phone: string;
-		message: string;
-		email: string;
-		city: string;
-		street: string;
-		houseNumber: string;
-		apartment: string;
-		postalCode: string;
-	}) {
-		if (isSubmittingOrder) return;
+	/** Strings what was tried on the landing page on the first bracelet of the catalogue. */
+	function fulfil({ text, bead }: Wish): boolean {
+		const template = $availableTemplates.find(isBracelet);
+		const beads = $availableComponents.find(({ name }) => name === bead);
+		if (!template || !beads) return false;
+		actions.resetDesign();
+		actions.selectTemplate(template);
+		actions.writeName(text);
+		actions.fillWith(beads);
+		go(DesignStep.CUSTOMIZATION);
+		return true;
+	}
 
-		isSubmittingOrder = true;
+	/* ---------- the design ---------- */
+	const template = $derived($selectedTemplate);
+	const placed = $derived($designState.selectedComponents);
+	const round = $derived(Boolean(template && isBracelet(template)));
+	const wrist = $derived($braceletConfiguration?.wristCircumference ?? 17);
+	const name = $derived($braceletConfiguration?.customText ?? '');
+	const slots = $derived(template ? slotsOf(template, placed, wrist) : []);
+	const lines = $derived(receiptOf(placed.values()));
+	const holes = $derived(slots.filter(({ id, type }) => type === 'bead' && !placed.has(id)).length);
 
-		try {
-			// Prepare order data
-			const orderPayload = {
-				customerName: orderData.name,
-				customerPhone: orderData.phone,
-				customerMessage: orderData.message,
-				customerEmail: orderData.email,
-				city: orderData.city,
-				street: orderData.street,
-				houseNumber: orderData.houseNumber,
-				apartment: orderData.apartment,
-				postalCode: orderData.postalCode,
-				designConfiguration: $designState.designData,
-				totalPrice: $totalPrice,
-				previewImageBlob: $designState.previewImage || '',
-				// Add bracelet-specific data if available
-				...($selectedTemplate?.isBracelet &&
-					$braceletConfiguration && {
-						wristCircumference: $braceletConfiguration.wristCircumference,
-						customText: $braceletConfiguration.customText
-					})
-			};
+	let tab = $state<'pieces' | 'name' | 'size'>('pieces');
+	let picked = $state<string>();
+	/** The place that is being filled: the one that was pressed, or else the first empty one. */
+	const selected = $derived(
+		(slots.find(({ id }) => id === picked) ?? slots.find(({ id }) => !placed.has(id)) ?? slots[0])
+			?.id
+	);
 
-			// Submit order to API
-			const response = await fetch('/api/jewelry-order', {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify(orderPayload)
-			});
+	/** A place was pressed on the jewel: what fits it is on the first tab. */
+	function press(id: string) {
+		picked = id;
+		tab = 'pieces';
+	}
 
-			if (!response.ok) {
-				throw new Error('Failed to submit order');
-			}
+	/* ---------- the steps ---------- */
+	const inRoom = $derived(
+		template &&
+			[DesignStep.CUSTOMIZATION, DesignStep.PREVIEW, DesignStep.ORDER, DesignStep.SUCCESS].includes(
+				$currentStep
+			)
+	);
+	const designing = $derived($currentStep === DesignStep.CUSTOMIZATION);
+	/** Pressing "order" opens the form in front of the room; it stays for the thank-you. */
+	const ordering = $derived(
+		$currentStep === DesignStep.ORDER || $currentStep === DesignStep.SUCCESS
+	);
 
-			const result = await response.json();
-
-			if (result.success) {
-				// Move to success step
-				handleStepChange(DesignStep.SUCCESS);
-			} else {
-				throw new Error(result.error || 'Order submission failed');
-			}
-		} catch (error) {
-			console.error('Order submission error:', error);
-			handleError(error);
-		} finally {
-			isSubmittingOrder = false;
+	$effect(() => {
+		if (!inRoom && $availableTemplates.length && $availableComponents.length) {
+			takeTemplates($availableTemplates, $availableComponents);
 		}
+	});
+	$effect(() => {
+		if (inRoom && $availableComponents.length) {
+			takePieces($availableComponents.filter(({ isLetterBead }) => !isLetterBead));
+		}
+	});
+
+	function go(step: DesignStep) {
+		actions.setStep(step);
+		window.scrollTo(0, 0);
+	}
+	function choose(chosen: JewelryTemplate) {
+		actions.selectTemplate(chosen);
+		// Every place of a drawn jewel has its bead: it is easier to change a bow than to make one.
+		if (!isBracelet(chosen)) actions.autoPopulateWithDefaults();
+		picked = undefined;
+		tab = 'pieces';
+		go(DesignStep.CUSTOMIZATION);
+	}
+	function finish() {
+		if (!placed.size) {
+			actions.setNotice({ level: 'warning', message: 'התכשיט עוד ריק. בוחרים חרוז אחד ומתחילים' });
+		} else if (!$isDesignComplete) {
+			const missing = slots.find(({ id, required }) => required && !placed.has(id));
+			picked = missing?.id;
+			actions.setNotice({ level: 'warning', message: 'חסר עוד חרוז במקום המסומן' });
+		} else go(DesignStep.PREVIEW);
+	}
+
+	let picture = $state.raw(Promise.resolve(''));
+	$effect(() => {
+		if ($currentStep === DesignStep.PREVIEW || $currentStep === DesignStep.ORDER) {
+			if (template) picture = portrait({ template, placed, wrist });
+		}
+	});
+	async function savePicture() {
+		const url = await picture;
+		if (!url) {
+			actions.setNotice({ level: 'warning', message: 'התמונה לא נשמרה. אפשר לצלם את המסך' });
+			return;
+		}
+		Object.assign(document.createElement('a'), {
+			href: url,
+			download: 'ברבי-העיצוב-שלי.jpg'
+		}).click();
+	}
+
+	function sent() {
+		actions.setStep(DesignStep.SUCCESS);
+		actions.clearLocalStorage();
+	}
+	function closeOrder() {
+		if ($currentStep !== DesignStep.SUCCESS) return go(DesignStep.PREVIEW);
+		actions.resetDesign();
+		picked = undefined;
+		window.scrollTo(0, 0);
 	}
 </script>
 
@@ -156,447 +220,185 @@
 	}}
 />
 
-<div class="jewelry-designer-container">
-	{#if mounted}
-		<!-- Recovery Notification -->
-		{#if $hasRecoveredSession && $recoveryTimestamp}
-			<RecoveryNotification
-				timestamp={$recoveryTimestamp}
-				onDismiss={() => jewelryDesignerActions.dismissRecoveryNotification()}
+<svelte:head>
+	<link rel="preload" href="/MakabiYG.ttf" as="font" type="font/ttf" crossorigin="anonymous" />
+</svelte:head>
+
+<main class="designer shop">
+	{#if inRoom && template}
+		<DesignerRoom {template} {placed} {wrist} {selected} onselect={designing ? press : undefined}>
+			<DesignerSteps step={ordering ? DesignStep.ORDER : $currentStep} onstep={go} />
+			<h1 class="sr-only">{designing ? 'עיצוב' : 'סיכום'}: {template.name}</h1>
+			{#if designing}
+				<BenchPanel
+					{template}
+					components={$availableComponents}
+					failed={noComponents}
+					onretry={loadComponents}
+					{slots}
+					{placed}
+					{selected}
+					{wrist}
+					{name}
+					bind:tab
+					onselect={(id) => (picked = id)}
+				/>
+			{:else}
+				<ReceiptPanel
+					{template}
+					{lines}
+					wrist={round ? wrist : undefined}
+					{name}
+					{holes}
+					onpicture={savePicture}
+					onback={() => go(DesignStep.CUSTOMIZATION)}
+				/>
+			{/if}
+			<div class="pay">
+				<p>סך הכול <strong aria-live="polite">₪{$totalPrice.toLocaleString('he-IL')}</strong></p>
+				{#if designing}
+					<button type="button" class="shop-gold" onclick={finish}>לסיכום</button>
+				{:else}
+					<button type="button" class="shop-gold" onclick={() => go(DesignStep.ORDER)}>
+						להזמנה
+					</button>
+				{/if}
+			</div>
+		</DesignerRoom>
+
+		{#if ordering}
+			<JewelOrder
+				{template}
+				{lines}
+				configuration={$designState.designData}
+				wrist={round ? wrist : undefined}
+				{name}
+				total={$totalPrice}
+				{picture}
+				onsent={sent}
+				onclose={closeOrder}
 			/>
 		{/if}
-
-		<!-- Auto-save Indicator -->
-		<AutoSaveIndicator />
-
-		<!-- Restored-session caveats -->
-		{#if droppedOnRestore > 0}
-			<div class="banner" in:fly={{ y: -20, duration: 300 }}>
-				{droppedOnRestore === 1
-					? 'רכיב אחד מהעיצוב השמור לא זמין יותר והוסר. אפשר לבחור רכיב אחר במקומו.'
-					: `${droppedOnRestore} רכיבים מהעיצוב השמור לא זמינים יותר והוסרו. אפשר לבחור אחרים במקומם.`}
-				<button class="banner-close" onclick={() => (droppedOnRestore = 0)} aria-label="סגור">✕</button>
-			</div>
-		{/if}
-
-		<!-- Auto-save failure — the "your design is saved" promise silently broke -->
-		{#if $saveFailed}
-			<div class="banner banner-warning" in:fly={{ y: -20, duration: 300 }}>
-				לא הצלחנו לשמור את העיצוב במכשיר. אפשר להמשיך לעצוב, אבל כדאי לא לסגור את הדף.
-				<button class="banner-close" onclick={() => saveFailed.set(false)} aria-label="סגור">✕</button>
-			</div>
-		{/if}
-
-		<!-- Soft, in-context feedback (bead capacity, warnings) -->
-		{#if $designerNotice}
-			<div
-				class="notice notice-{$designerNotice.level}"
-				role="status"
-				in:fly={{ y: 20, duration: 250 }}
-				out:fade={{ duration: 200 }}
-			>
-				<span>{$designerNotice.message}</span>
-				<button
-					class="notice-close"
-					onclick={() => jewelryDesignerActions.clearNotice()}
-					aria-label="סגור">✕</button
-				>
-			</div>
-		{/if}
-
-		<!-- Blocking overlay — reserved for hard failures (network / server) -->
-		{#if $designerError}
-			<div class="error-overlay" in:fade={{ duration: 300 }} out:fade={{ duration: 300 }}>
-				<ErrorMessage
-					error={$designerError}
-					onDismiss={() => jewelryDesignerActions.clearError()}
-				/>
-			</div>
-		{/if}
-
-		<!-- Main Content -->
-		<div class="step-container">
-			{#if $currentStep === DesignStep.WELCOME}
-				<div
-					class="step-content"
-					in:fly={{ y: 50, duration: 600, easing: quintOut }}
-					out:fly={{ y: -50, duration: 300 }}
-				>
-					<WelcomeScreen onStart={() => handleStepChange(DesignStep.TEMPLATE_SELECTION)} />
-				</div>
-			{:else if $currentStep === DesignStep.TEMPLATE_SELECTION}
-				<div
-					class="step-content"
-					in:fly={{ y: 50, duration: 600, easing: quintOut }}
-					out:fly={{ y: -50, duration: 300 }}
-				>
-					<TemplateGallery
-						onTemplateSelect={() => handleStepChange(DesignStep.CUSTOMIZATION)}
-						onError={(error) => handleError(error)}
-					/>
-
-					<!-- Back button -->
-					<div class="navigation-controls">
-						<button class="back-button" onclick={() => handleStepChange(DesignStep.WELCOME)}>
-							חזרה
-						</button>
-					</div>
-				</div>
-			{:else if $currentStep === DesignStep.CUSTOMIZATION}
-				<div
-					class="step-content full-width"
-					in:fly={{ y: 50, duration: 600, easing: quintOut }}
-					out:fly={{ y: -50, duration: 300 }}
-				>
-					<DesignWorkspace
-						onProceed={() => handleStepChange(DesignStep.PREVIEW)}
-						onBack={() => handleStepChange(DesignStep.TEMPLATE_SELECTION)}
-					/>
-				</div>
-			{:else if $currentStep === DesignStep.PREVIEW}
-				<div
-					class="step-content full-width"
-					in:fly={{ y: 50, duration: 600, easing: quintOut }}
-					out:fly={{ y: -50, duration: 300 }}
-				>
-					<DesignPreview
-						onProceed={() => handleStepChange(DesignStep.ORDER)}
-						onBack={() => handleStepChange(DesignStep.CUSTOMIZATION)}
-					/>
-				</div>
-			{:else if $currentStep === DesignStep.ORDER}
-				<div
-					class="step-content"
-					in:fly={{ y: 50, duration: 600, easing: quintOut }}
-					out:fly={{ y: -50, duration: 300 }}
-				>
-					<OrderForm
-						totalPrice={$totalPrice}
-						selectedTemplate={$selectedTemplate}
-						braceletConfig={$braceletConfiguration}
-						onSubmit={handleOrderSubmit}
-						onCancel={() => handleStepChange(DesignStep.PREVIEW)}
-					/>
-				</div>
-			{:else if $currentStep === DesignStep.SUCCESS}
-				<div
-					class="step-content"
-					in:fly={{ y: 50, duration: 600, easing: quintOut }}
-					out:fly={{ y: -50, duration: 300 }}
-				>
-					<SuccessScreen
-						onRestart={() => {
-							jewelryDesignerActions.resetDesign();
-							jewelryDesignerActions.clearLocalStorage();
-						}}
-						onGoHome={() => (window.location.href = '/')}
-					/>
-				</div>
-			{/if}
-		</div>
 	{:else}
-		<!-- Loading state while mounting -->
-		<div class="loading-container">
-			<div class="loading-spinner"></div>
-			<p>טוען מעצבת תכשיטים...</p>
-		</div>
+		<TemplateGallery
+			templates={$availableTemplates}
+			{loading}
+			failed={noTemplates}
+			chosen={placed.size ? template?.id : undefined}
+			onchoose={choose}
+			onretry={load}
+		/>
 	{/if}
-</div>
+
+	<div class="notices" class:beside={inRoom} role="status">
+		{#if $designerNotice}
+			<p class="shop-paper">{$designerNotice.message}</p>
+		{/if}
+		{#if $saveFailed}
+			<p class="shop-paper">
+				העיצוב לא נשמר בדפדפן. אפשר להמשיך, רק לא לסגור את הדף.
+				<button type="button" onclick={() => ($saveFailed = false)}>הבנתי</button>
+			</p>
+		{/if}
+	</div>
+</main>
 
 <style>
-	.jewelry-designer-container {
-		min-height: 100vh;
-		width: 100%;
-		background:
-			radial-gradient(ellipse at 20% 10%, rgba(255, 220, 235, 0.9) 0%, transparent 55%),
-			radial-gradient(ellipse at 80% 90%, rgba(255, 182, 213, 0.85) 0%, transparent 55%),
-			radial-gradient(ellipse at 50% 50%, #ffd1e3 0%, #f7a8c8 45%, #e26ea8 100%);
-		position: relative;
-		overflow-x: hidden;
-		isolation: isolate;
-	}
-
-	.jewelry-designer-container::before,
-	.jewelry-designer-container::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		pointer-events: none;
-		z-index: -1;
-	}
-
-	.jewelry-designer-container::before {
-		background-image:
-			radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.6) 30%, transparent 70%),
-			radial-gradient(circle, #fff8fb 0%, rgba(255, 248, 251, 0.5) 35%, transparent 70%),
-			radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.55) 30%, transparent 70%),
-			radial-gradient(circle, #ffeef6 0%, rgba(255, 238, 246, 0.5) 35%, transparent 70%);
-		background-size:
-			6px 6px,
-			4px 4px,
-			5px 5px,
-			3px 3px;
-		background-position:
-			12% 18%,
-			28% 62%,
-			47% 30%,
-			63% 78%;
-		background-repeat: no-repeat;
-		filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.9));
-		animation: twinkleA 3.2s ease-in-out infinite;
-	}
-
-	.jewelry-designer-container::after {
-		background-image:
-			radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.6) 30%, transparent 70%),
-			radial-gradient(circle, #fff0f7 0%, rgba(255, 240, 247, 0.55) 30%, transparent 70%),
-			radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.55) 30%, transparent 70%),
-			radial-gradient(circle, #ffe6f1 0%, rgba(255, 230, 241, 0.55) 30%, transparent 70%),
-			radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0.55) 30%, transparent 70%);
-		background-size:
-			5px 5px,
-			3px 3px,
-			6px 6px,
-			4px 4px,
-			3px 3px;
-		background-position:
-			82% 22%,
-			18% 88%,
-			72% 55%,
-			38% 12%,
-			92% 70%;
-		background-repeat: no-repeat;
-		filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.95));
-		animation: twinkleB 4.1s ease-in-out infinite;
-	}
-
-	@keyframes twinkleA {
-		0%,
-		100% {
-			opacity: 0.2;
-		}
-		50% {
-			opacity: 1;
-		}
-	}
-
-	@keyframes twinkleB {
-		0%,
-		100% {
-			opacity: 1;
-		}
-		50% {
-			opacity: 0.25;
-		}
-	}
-
-	/* ── Inline banners / notices ─────────────────────────────
-	   Soft problems stay in context instead of blocking the screen. */
-	.banner {
-		position: relative;
-		z-index: 500;
-		max-width: 40rem;
-		margin: 0.75rem auto 0;
-		padding: 0.75rem 2.5rem 0.75rem 1rem;
-		border-radius: 0.75rem;
-		background: #fff;
-		border: 1px solid #fbcfe8;
-		color: #9d174d;
-		font-family: 'Heebo', 'MakabiYG', sans-serif;
-		font-weight: 600;
-		font-size: 0.95rem;
+	.designer {
+		color: #5c0a30;
+		font-family: 'Heebo', Arial, sans-serif;
+		font-size: 17px;
 		line-height: 1.5;
-		text-align: center;
-		box-shadow: 0 4px 14px rgba(190, 24, 93, 0.15);
-		direction: rtl;
 	}
 
-	.banner-warning {
-		background: #fffbeb;
-		border-color: #fcd34d;
-		color: #92400e;
+	/* The price and the way on stay in view under whatever the paper shows */
+	.pay {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14px;
+		margin-inline: -18px;
+		padding: 10px 18px 14px;
+		border-top: 2px solid #ecd3a0;
+		border-radius: 0 0 23px 23px;
+		background: #ffeaf1;
 	}
-
-	.banner-close,
-	.notice-close {
-		position: absolute;
-		top: 50%;
-		left: 0.6rem;
-		transform: translateY(-50%);
-		background: none;
-		border: none;
-		cursor: pointer;
-		font-size: 0.9rem;
+	.pay p {
+		margin: 0;
+		font-size: 15px;
+		line-height: 1.2;
+		white-space: nowrap;
+	}
+	.pay strong {
+		display: block;
+		font-family: 'MakabiYG', 'Heebo', sans-serif;
+		font-size: 34px;
+		font-weight: 400;
 		line-height: 1;
-		color: inherit;
-		opacity: 0.65;
-		padding: 0.25rem;
+		color: #c2185b;
+	}
+	.pay .shop-gold {
+		min-width: 0;
+		padding-inline: 38px;
 	}
 
-	.banner-close:hover,
-	.notice-close:hover {
-		opacity: 1;
-	}
-
-	.notice {
+	.notices {
 		position: fixed;
-		bottom: 1.25rem;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 900;
-		max-width: min(90vw, 30rem);
-		padding: 0.85rem 2.75rem 0.85rem 1.25rem;
-		border-radius: 0.85rem;
-		font-family: 'Heebo', 'MakabiYG', sans-serif;
-		font-weight: 700;
-		font-size: 0.95rem;
-		line-height: 1.5;
-		text-align: center;
-		direction: rtl;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+		z-index: 5;
+		top: calc(14px + env(safe-area-inset-top, 0px));
+		right: 12px;
+		left: 12px;
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+		pointer-events: none;
 	}
-
-	.notice-error {
-		background: #fef2f2;
-		border: 1px solid #fca5a5;
-		color: #991b1b;
+	.beside {
+		right: calc(clamp(360px, 34vw, 490px) + 30px);
 	}
-
-	.notice-warning {
-		background: #fffbeb;
-		border: 1px solid #fcd34d;
-		color: #92400e;
-	}
-
-	.notice-info {
-		background: #eff6ff;
-		border: 1px solid #93c5fd;
-		color: #1e40af;
-	}
-
-	.error-overlay {
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		background: rgba(0, 0, 0, 0.5);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 1000;
-		padding: 1rem;
-	}
-
-	.step-container {
-		width: 100%;
-		min-height: 100vh;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 1rem;
-	}
-
-	.step-content {
-		width: 100%;
-		max-width: 1200px;
-		margin: 0 auto;
-	}
-
-	.step-content.full-width {
-		max-width: 100%;
-	}
-
-	.back-button {
-		background: linear-gradient(to right, #bf953f, #fcf6ba, #b38728);
-		color: #374151;
+	.notices p {
+		max-width: 480px;
+		margin: 0;
+		padding: 8px 22px;
+		border-radius: 22px;
 		font-weight: 600;
-		padding: 0.75rem 2rem;
-		border: none;
-		border-radius: 0.5rem;
-		cursor: pointer;
-		font-size: 1rem;
-		transition: all 0.3s ease;
-		font-family: 'MakabiYG', sans-serif;
+		text-align: center;
+		text-wrap: balance;
+		pointer-events: auto;
+		animation: drop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 	}
-
-	.back-button:hover {
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(191, 149, 63, 0.3);
+	.notices button {
+		min-height: 32px;
+		padding: 0 6px;
+		font-weight: 700;
+		text-decoration: underline;
+		text-underline-offset: 4px;
+		color: #b01550;
 	}
-
-	.navigation-controls {
-		display: flex;
-		justify-content: center;
-		margin-top: 2rem;
-		padding: 1rem;
-	}
-
-	.loading-container {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		min-height: 100vh;
-		color: #6b7280;
-	}
-
-	.loading-spinner {
-		width: 3rem;
-		height: 3rem;
-		border: 3px solid #f3f4f6;
-		border-top: 3px solid #bf953f;
-		border-radius: 50%;
-		animation: spin 1s linear infinite;
-		margin-bottom: 1rem;
-	}
-
-	.loading-container p {
-		font-size: 1.1rem;
-		font-family: 'MakabiYG', sans-serif;
-	}
-
-	@keyframes spin {
-		0% {
-			transform: rotate(0deg);
-		}
-		100% {
-			transform: rotate(360deg);
+	@keyframes drop {
+		from {
+			opacity: 0;
+			transform: translateY(-14px);
 		}
 	}
 
-	/* Responsive design */
-	@media (max-width: 768px) {
-		.step-container {
-			padding: 0.5rem;
+	@media (max-aspect-ratio: 9/10), (max-width: 799px) {
+		.pay {
+			margin-inline: -12px;
+			padding: 8px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+			border-radius: 0;
 		}
-
-		/* Optimize animations for mobile */
-		.step-content {
-			will-change: transform, opacity;
+		.pay strong {
+			font-size: 28px;
+		}
+		.beside {
+			right: 12px;
 		}
 	}
-
-	/* Reduce motion for users who prefer it */
 	@media (prefers-reduced-motion: reduce) {
-		.step-content,
-		.loading-spinner {
+		.notices p {
 			animation: none;
-			transition: none;
-		}
-
-		.jewelry-designer-container::before,
-		.jewelry-designer-container::after {
-			animation: none;
-		}
-	}
-
-	/* Performance optimizations for mobile */
-	@media (max-width: 768px) {
-		.jewelry-designer-container {
-			/* Use hardware acceleration */
-			transform: translateZ(0);
-			-webkit-transform: translateZ(0);
 		}
 	}
 </style>

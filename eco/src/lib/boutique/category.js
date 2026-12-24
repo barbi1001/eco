@@ -5,7 +5,6 @@
  */
 import * as THREE from 'three';
 import {
-	V,
 	barbGrad,
 	mesh,
 	paint,
@@ -26,27 +25,9 @@ import {
 	stopVideo,
 	bake
 } from './kit.js';
+import { arch, outline } from './arch.js';
 import { createStage, spring, breathe, START_TIME } from './stage.js';
 import { CATEGORY } from './layouts.js';
-
-/** Straight sides and a round top. `grow` moves the whole outline outwards. */
-function arch(w, h, grow = 0) {
-	const r = w / 2 + grow;
-	const bottom = -h / 2 - grow;
-	const shoulder = h / 2 - w / 2;
-	const shape = new THREE.Shape();
-	shape.moveTo(-r, bottom);
-	shape.lineTo(r, bottom);
-	shape.lineTo(r, shoulder);
-	shape.absarc(0, shoulder, r, 0, Math.PI, false);
-	shape.lineTo(-r, bottom);
-	return shape;
-}
-const outline = (shape, n, z) =>
-	shape
-		.getSpacedPoints(n)
-		.slice(0, -1)
-		.map((p) => V(p.x, p.y, z));
 
 /** An arched frame. `userData.show(texture)` fills it; `filler` is what an empty one shows. */
 function archFrame(M, w, h, filler) {

@@ -74,6 +74,7 @@ export async function sendTelegramPhoto(
 
 		const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
 			method: 'POST',
+			signal: AbortSignal.timeout(PATIENCE_MS),
 			body: fd
 		});
 

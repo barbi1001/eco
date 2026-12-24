@@ -6,26 +6,24 @@ import {
   type JewelryComponent,
   type DesignState,
   type ComponentPlacement,
-  type DesignConfiguration,
-  type JewelryDesignerError,
   type BraceletConfiguration,
-  type BraceletCalculationResult,
   type ComponentType,
   type SizeCategory
 } from '$lib/types/jewelry';
 import { isLetterBeadComponent } from '$lib/utils/jewelryHelpers';
-import { templatesApi } from '$lib/api/strapiClient';
 import {
-  calculateBraceletBeads,
-  averageBeadDiameter,
-  validateBraceletConfiguration,
-  validateBeadAddition,
-  getBraceletCapacityStatus,
-  generateBeadReductionSuggestions,
-  calculateTotalBeadSpace,
-  calculateLetterBeadPositions,
-  getLetterBeadId
-} from '$lib/utils/braceletCalculations.js';
+  beadBeside,
+  beadSpace,
+  fitsAt,
+  isBracelet,
+  isExtraSlot,
+  overflowing,
+  withAll,
+  withLetters
+} from '$lib/utils/jewelLayout';
+import { beadLetter, readsFromLeft } from '$lib/utils/jewelSamples';
+import { SAVED_DESIGN, SAVED_FOR_HOURS } from '$lib/utils/designMemory';
+import { templatesApi } from '$lib/api/strapiClient';
 
 export interface DesignerNotice {
   level: 'warning' | 'error' | 'info';
@@ -41,9 +39,11 @@ export interface RestoreResult {
 /** Bumped to 2.0: saved payloads now hold a template id, not the whole template. */
 const SAVE_VERSION = '2.0';
 const SUPPORTED_SAVE_VERSIONS = ['1.0', '1.1', '2.0'];
-const SAVE_MAX_AGE_HOURS = 24;
 
 let noticeTimeout: ReturnType<typeof setTimeout> | null = null;
+
+/** Beads that a name took the place of. They come back when it gets shorter. */
+let underLetters = new Map<string, JewelryComponent>();
 
 // Current step in the design process
 export const currentStep = writable<DesignStep>(DesignStep.WELCOME);
@@ -71,27 +71,9 @@ export const designState = writable<DesignState>({
 
 // Bracelet-specific state
 export const braceletConfiguration = writable<BraceletConfiguration | null>(null);
-export const braceletCalculationResult = writable<BraceletCalculationResult | null>(null);
 
-// Loading states
-export const isLoadingTemplates = writable<boolean>(false);
-export const isLoadingComponents = writable<boolean>(false);
-export const isSubmittingOrder = writable<boolean>(false);
-
-// Error handling
-//
-// `designerError` is for hard failures that justify a blocking overlay (network,
-// server). Soft, in-context feedback ("this bead doesn't fit") goes to
-// `designerNotice` and is rendered inline — a capacity hint used to darken the
-// whole screen behind a modal.
-export const designerError = writable<JewelryDesignerError | null>(null);
+// What just happened, said inline next to the design
 export const designerNotice = writable<DesignerNotice | null>(null);
-export const templateLoadError = writable<JewelryDesignerError | null>(null);
-export const componentLoadError = writable<JewelryDesignerError | null>(null);
-
-// Session recovery notification
-export const hasRecoveredSession = writable<boolean>(false);
-export const recoveryTimestamp = writable<Date | null>(null);
 
 /** True when the last auto-save failed (quota exceeded, storage blocked, …). */
 export const saveFailed = writable<boolean>(false);
@@ -124,57 +106,28 @@ export const isDesignComplete = derived(
   }
 );
 
-export const canProceedToNextStep = derived(
-  [currentStep, selectedTemplate, isDesignComplete, braceletConfiguration],
-  ([$currentStep, $selectedTemplate, $isDesignComplete, $braceletConfiguration]) => {
-    switch ($currentStep) {
-      case DesignStep.WELCOME:
-        return true;
-      case DesignStep.TEMPLATE_SELECTION:
-        return $selectedTemplate !== null;
-      case DesignStep.CUSTOMIZATION:
-        // For bracelets, also check that bracelet configuration is valid
-        if ($selectedTemplate?.isBracelet) {
-          if (!$braceletConfiguration) return false;
-          const validation = validateBraceletConfiguration($braceletConfiguration);
-          return $isDesignComplete && validation.isValid;
-        }
-        return $isDesignComplete;
-      case DesignStep.PREVIEW:
-        return true;
-      case DesignStep.ORDER:
-        return false; // Order step doesn't proceed automatically
-      default:
-        return false;
+type Placed = Map<string, JewelryComponent>;
+
+/** Replaces everything that is on the jewel, and keeps the configuration for the order in step. */
+const setPlaced = (placed: Placed) => {
+  designState.update((state) => ({
+    ...state,
+    selectedComponents: placed,
+    designData: {
+      ...state.designData,
+      components: [...placed].map(([positionId, { id }]) => ({ positionId, componentId: id })),
+      braceletData: get(braceletConfiguration) ?? undefined,
+      timestamp: new Date()
     }
-  }
-);
+  }));
+};
 
-// Derived store for current bracelet calculation
-export const currentBraceletCalculation = derived(
-  [braceletConfiguration, designState],
-  ([$braceletConfiguration, $designState]) => {
-    if (!$braceletConfiguration) return null;
+const wristNow = () => get(braceletConfiguration)?.wristCircumference ?? 17;
 
-    // Use the beads the customer actually placed. This previously averaged over
-    // `availableComponents` — the whole catalogue — under a variable named
-    // `selectedBeads`, so the figure had nothing to do with her design.
-    const placedBeads = Array.from($designState.selectedComponents.values()).filter(
-      (c) => c.type === 'bead'
-    );
+/** The most letters that fit around a wrist */
+export const roomForLetters = (wrist: number) => Math.min(20, Math.floor(beadSpace(wrist) / 0.7));
 
-    return calculateBraceletBeads(
-      $braceletConfiguration.wristCircumference,
-      averageBeadDiameter(placedBeads)
-    );
-  }
-);
-
-// Derived store to check if current template is a bracelet
-export const isBraceletTemplate = derived(
-  selectedTemplate,
-  ($selectedTemplate) => $selectedTemplate?.isBracelet || false
-);
+const FULL = 'הצמיד מלא. אפשר להחליף חרוז שכבר מונח, או לבחור מידה גדולה יותר';
 
 // Actions for managing the design process
 export const jewelryDesignerActions = {
@@ -183,62 +136,29 @@ export const jewelryDesignerActions = {
     currentStep.set(step);
   },
 
-  nextStep: () => {
-    const current = get(currentStep);
-    const canProceed = get(canProceedToNextStep);
-    
-    if (!canProceed) return;
-    
-    switch (current) {
-      case DesignStep.WELCOME:
-        currentStep.set(DesignStep.TEMPLATE_SELECTION);
-        break;
-      case DesignStep.TEMPLATE_SELECTION:
-        currentStep.set(DesignStep.CUSTOMIZATION);
-        break;
-      case DesignStep.CUSTOMIZATION:
-        currentStep.set(DesignStep.PREVIEW);
-        break;
-      case DesignStep.PREVIEW:
-        currentStep.set(DesignStep.ORDER);
-        break;
-    }
-  },
-
-  previousStep: () => {
-    const current = get(currentStep);
-    
-    switch (current) {
-      case DesignStep.TEMPLATE_SELECTION:
-        currentStep.set(DesignStep.WELCOME);
-        break;
-      case DesignStep.CUSTOMIZATION:
-        currentStep.set(DesignStep.TEMPLATE_SELECTION);
-        break;
-      case DesignStep.PREVIEW:
-        currentStep.set(DesignStep.CUSTOMIZATION);
-        break;
-      case DesignStep.ORDER:
-        currentStep.set(DesignStep.PREVIEW);
-        break;
-    }
-  },
-
   // Template actions
   selectTemplate: (template: JewelryTemplate) => {
+    const before = get(selectedTemplate);
     selectedTemplate.set(template);
+    // What was chosen for one bracelet goes on to another one; nothing else has a place there.
+    const goesOn = Boolean(before && isBracelet(before) && isBracelet(template));
+    const known = new Set(template.positions.map(({ id }) => id));
+    const placed = new Map(
+      [...get(designState).selectedComponents].filter(
+        ([id]) => before?.id === template.id || (goesOn && (known.has(id) || isExtraSlot(id)))
+      )
+    );
     designState.update(state => ({
       ...state,
       templateId: template.id,
-      designData: {
-        ...state.designData,
-        templateId: template.id,
-        timestamp: new Date()
-      }
+      designData: { ...state.designData, templateId: template.id }
     }));
+    setPlaced(placed);
+    if (goesOn && get(braceletConfiguration)) return;
+    underLetters = new Map();
 
     // Initialize bracelet configuration if template is a bracelet
-    if (template.isBracelet) {
+    if (isBracelet(template)) {
       braceletConfiguration.set({
         wristCircumference: 17, // Default size
         customText: '',
@@ -251,60 +171,34 @@ export const jewelryDesignerActions = {
   },
 
   // Component actions
-  addComponentToPosition: (positionId: string, component: JewelryComponent) => {
-    // For bracelet templates, validate bead addition first
+  /** Puts a component in its place. Gives false, and says why, when there is no room for it. */
+  addComponentToPosition: (positionId: string, component: JewelryComponent): boolean => {
     const template = get(selectedTemplate);
-    if (template?.isBracelet && component.type === 'bead') {
-      const currentState = get(designState);
-      const currentBeads = Array.from(currentState.selectedComponents.values()).filter(c => c.type === 'bead');
-      const braceletConfig = get(braceletConfiguration);
-      
-      if (braceletConfig) {
-        const calculation = calculateBraceletBeads(
-          braceletConfig.wristCircumference,
-          averageBeadDiameter(currentBeads)
-        );
-        const validation = validateBeadAddition(currentBeads, component, calculation.availableBeadSpace);
-
-        if (!validation.isValid) {
-          // A bead that does not fit is a soft, in-context problem — not a
-          // full-screen failure. It goes to `designerNotice`, which the UI shows
-          // inline; `designerError` stays reserved for network/server failures.
-          jewelryDesignerActions.setNotice({
-            level: 'error',
-            message: validation.errors[0] ?? 'אין מקום לחרוז הזה'
-          });
-          return;
-        }
-
-        if (validation.warnings.length > 0) {
-          jewelryDesignerActions.setNotice({ level: 'warning', message: validation.warnings[0] });
-        } else {
-          jewelryDesignerActions.clearNotice();
-        }
-      }
+    const placed = get(designState).selectedComponents;
+    if (template && isBracelet(template) && !fitsAt(placed, positionId, component, wristNow())) {
+      jewelryDesignerActions.setNotice({ level: 'warning', message: FULL });
+      return false;
     }
+    jewelryDesignerActions.clearNotice();
+    underLetters.delete(positionId);
+    setPlaced(new Map(placed).set(positionId, component));
+    return true;
+  },
 
-    designState.update(state => {
-      const newSelectedComponents = new Map(state.selectedComponents);
-      newSelectedComponents.set(positionId, component);
-      
-      const newComponents = state.designData.components.filter(c => c.positionId !== positionId);
-      newComponents.push({
-        positionId,
-        componentId: component.id
-      });
-      
-      return {
-        ...state,
-        selectedComponents: newSelectedComponents,
-        designData: {
-          ...state.designData,
-          components: newComponents,
-          timestamp: new Date()
-        }
-      };
-    });
+  /** Puts a bead in every empty place, as far as there is room. */
+  fillWith: (component: JewelryComponent) => {
+    const template = get(selectedTemplate);
+    if (!template) return;
+    jewelryDesignerActions.clearNotice();
+    setPlaced(withAll(template, get(designState).selectedComponents, wristNow(), component));
+  },
+
+  /** Takes everything off, the name included. */
+  clearAll: () => {
+    underLetters = new Map();
+    jewelryDesignerActions.clearNotice();
+    braceletConfiguration.update((config) => config && { ...config, customText: '' });
+    setPlaced(new Map());
   },
 
   // Auto-populate empty required positions with white-pearl defaults.
@@ -329,6 +223,8 @@ export const jewelryDesignerActions = {
       );
       const whitePearl = candidates.find(isWhitePearl);
       if (whitePearl) return whitePearl;
+      const heart = candidates.find((c) => c.type !== 'bead' && c.name.includes('לב'));
+      if (heart) return heart;
       // Fallback: any pearl, then any matching component (sorted by price).
       const pearls = candidates.filter((c) => (c.material || '').toLowerCase().includes('pearl'));
       const pool = pearls.length > 0 ? pearls : candidates;
@@ -365,353 +261,90 @@ export const jewelryDesignerActions = {
   },
 
   removeComponentFromPosition: (positionId: string) => {
-    designState.update(state => {
-      const newSelectedComponents = new Map(state.selectedComponents);
-      newSelectedComponents.delete(positionId);
-      
-      const newComponents = state.designData.components.filter(c => c.positionId !== positionId);
-      
-      return {
-        ...state,
-        selectedComponents: newSelectedComponents,
-        designData: {
-          ...state.designData,
-          components: newComponents,
-          timestamp: new Date()
-        }
-      };
-    });
+    const placed = new Map(get(designState).selectedComponents);
+    placed.delete(positionId);
+    setPlaced(placed);
   },
 
   // Bracelet-specific actions
+  /** Beads that no longer fit come off next to the clasp, where they are missed the least. */
   updateWristSize: (wristCircumference: number) => {
-    braceletConfiguration.update(config => {
-      if (!config) {
-        return {
-          wristCircumference,
-          customText: '',
-          calculatedBeadCount: 0,
-          letterBeadPositions: []
-        };
-      }
-      
-      const updatedConfig = {
-        ...config,
-        wristCircumference
-      };
-
-      // Recalculate bead count with new wrist size
-      const placedBeads = Array.from(get(designState).selectedComponents.values()).filter(
-        (c) => c.type === 'bead'
-      );
-      const calculation = calculateBraceletBeads(
-        wristCircumference,
-        averageBeadDiameter(placedBeads)
-      );
-      updatedConfig.calculatedBeadCount = calculation.recommendedBeadCount;
-
-      return updatedConfig;
-    });
-
-    // Update design state with bracelet data
-    designState.update(state => ({
-      ...state,
-      braceletConfig: get(braceletConfiguration),
-      designData: {
-        ...state.designData,
-        braceletData: get(braceletConfiguration),
-        timestamp: new Date()
-      }
-    }));
-  },
-
-  updateCustomText: (customText: string) => {
-    braceletConfiguration.update(config => {
-      if (!config) return config;
-      
-      return {
-        ...config,
-        customText,
-        letterBeadPositions: [] // Will be calculated when components are available
-      };
-    });
-
-    // Update design state with bracelet data
-    designState.update(state => ({
-      ...state,
-      braceletConfig: get(braceletConfiguration),
-      designData: {
-        ...state.designData,
-        braceletData: get(braceletConfiguration),
-        timestamp: new Date()
-      }
-    }));
-  },
-
-  // Create letter beads from text and add them to positions
-  createLetterBeadsFromText: (customText: string) => {
-    if (!customText || customText.trim().length === 0) {
-      // Clear letter beads if text is empty
-      designState.update(state => {
-        const newSelectedComponents = new Map(state.selectedComponents);
-
-        // Collect the letter-bead positions FIRST. The previous version deleted
-        // from the map and then looked the entries up in the same (already
-        // mutated) map, so the lookup returned undefined, the filter kept every
-        // stale placement, and cleared letters still shipped with the order.
-        const letterPositionIds = new Set(
-          Array.from(state.selectedComponents.entries())
-            .filter(([, component]) => isLetterBeadComponent(component))
-            .map(([positionId]) => positionId)
-        );
-
-        letterPositionIds.forEach((positionId) => newSelectedComponents.delete(positionId));
-
-        const filteredComponents = state.designData.components.filter(
-          (comp) => !letterPositionIds.has(comp.positionId)
-        );
-
-        return {
-          ...state,
-          selectedComponents: newSelectedComponents,
-          designData: {
-            ...state.designData,
-            components: filteredComponents,
-            timestamp: new Date()
-          }
-        };
-      });
-      return;
-    }
-
-    const config = get(braceletConfiguration);
     const template = get(selectedTemplate);
-    const components = get(availableComponents);
-    
-    if (!config || !template || !template.isBracelet) {
-      console.warn('Cannot create letter beads: missing config or template');
-      return;
-    }
-
-    const letterBeadComponents = new Map<string, JewelryComponent>();
-    components.forEach((comp) => {
-      if (isLetterBeadComponent(comp)) letterBeadComponents.set(comp.id, comp);
-    });
-
-    if (letterBeadComponents.size === 0) {
-      console.warn('No letter bead components available');
-      return;
-    }
-
-    // Bead slots the template actually offers, and how many beads fit at the
-    // selected wrist size (using the real diameter of the letter beads).
-    const availableBeadPositions = template.positions.filter((p) => p.type === 'bead').length;
-    const calculation = calculateBraceletBeads(
-      config.wristCircumference,
-      averageBeadDiameter(Array.from(letterBeadComponents.values()))
-    );
-    const totalBeadCount = calculation.recommendedBeadCount;
-
-    // Calculate letter bead positions using actual available positions
-    const letterPositions = calculateLetterBeadPositions(
-      customText,
-      totalBeadCount,
-      letterBeadComponents,
-      availableBeadPositions
-    );
-
-    // Update bracelet configuration with positions
-    braceletConfiguration.update(cfg => {
-      if (!cfg) return cfg;
-      return {
-        ...cfg,
-        customText,
-        letterBeadPositions: letterPositions
-      };
-    });
-
-    // Add letter beads to design state positions
-    // Use template positions that match the letter bead positions
-    designState.update(state => {
-      const newSelectedComponents = new Map(state.selectedComponents);
-      const newComponents = [...state.designData.components];
-
-      // Get bead positions from template (filter by type 'bead')
-      // Include pendant_center as a position for text (it can be used for letter beads)
-      const templateBeadPositions = template.positions.filter(p => 
-        p.type === 'bead' || p.id === 'pendant_center'
-      );
-      
-      // Remove existing letter beads first. Collect the ids up front — looking
-      // them up after deleting from the map returns undefined and silently keeps
-      // every stale placement in designData.components.
-      const staleLetterPositionIds = new Set(
-        templateBeadPositions
-          .filter((templatePos) => isLetterBeadComponent(newSelectedComponents.get(templatePos.id)))
-          .map((templatePos) => templatePos.id)
-      );
-
-      staleLetterPositionIds.forEach((positionId) => newSelectedComponents.delete(positionId));
-
-      const filteredComponents = newComponents.filter(
-        (comp) => !staleLetterPositionIds.has(comp.positionId)
-      );
-
-      // Add new letter beads to matching template positions
-      // Ensure positionIndex is within bounds
-      let addedCount = 0;
-      
-      letterPositions.forEach((letterPos) => {
-        const letterBead = letterBeadComponents.get(letterPos.componentId);
-        if (!letterBead) {
-          console.warn('Letter bead not found for componentId:', letterPos.componentId, 'letter:', letterPos.letter);
-          return;
-        }
-        
-        // Ensure positionIndex is within bounds
-        if (letterPos.positionIndex < 0 || letterPos.positionIndex >= templateBeadPositions.length) {
-          console.warn(`Position index ${letterPos.positionIndex} out of range (0-${templateBeadPositions.length - 1}) for letter "${letterPos.letter}"`);
-          return;
-        }
-        
-        const templatePosition = templateBeadPositions[letterPos.positionIndex];
-        
-        if (templatePosition) {
-          // Check if position is already taken by a non-letter bead
-          const existingComponent = newSelectedComponents.get(templatePosition.id);
-          if (existingComponent && !isLetterBeadComponent(existingComponent)) {
-            console.warn(`Position ${templatePosition.id} already has a non-letter bead, skipping`);
-            return;
-          }
-
-          newSelectedComponents.set(templatePosition.id, letterBead);
-          filteredComponents.push({
-            positionId: templatePosition.id,
-            componentId: letterBead.id
-          });
-          addedCount++;
-        } else {
-          console.warn('Template position not found for index:', letterPos.positionIndex);
-        }
-      });
-
-      if (letterPositions.length > templateBeadPositions.length) {
-        console.warn(`Text has ${letterPositions.length} letters but only ${templateBeadPositions.length} positions available. Some letters may not be placed.`);
-      }
-
-      return {
-        ...state,
-        selectedComponents: newSelectedComponents,
-        designData: {
-          ...state.designData,
-          components: filteredComponents,
-          braceletData: get(braceletConfiguration),
-          timestamp: new Date()
-        }
-      };
-    });
-  },
-
-  updateBraceletConfiguration: (config: Partial<BraceletConfiguration>) => {
-    braceletConfiguration.update(current => {
-      if (!current) {
-        return {
-          wristCircumference: 17,
-          customText: '',
-          calculatedBeadCount: 0,
-          letterBeadPositions: [],
-          ...config
-        };
-      }
-      
-      return {
-        ...current,
-        ...config
-      };
-    });
-
-    // Update design state with bracelet data
-    designState.update(state => ({
-      ...state,
-      braceletConfig: get(braceletConfiguration),
-      designData: {
-        ...state.designData,
-        braceletData: get(braceletConfiguration),
-        timestamp: new Date()
-      }
+    if (!template) return;
+    braceletConfiguration.update((config) => ({
+      customText: '',
+      calculatedBeadCount: 0,
+      letterBeadPositions: [],
+      ...config,
+      wristCircumference
     }));
-  },
+    const text = get(braceletConfiguration)?.customText ?? '';
+    const room = roomForLetters(wristCircumference);
+    if (text.length > room) jewelryDesignerActions.writeName(text.slice(0, room));
 
-  getBraceletCalculation: (): BraceletCalculationResult | null => {
-    const config = get(braceletConfiguration);
-    if (!config) return null;
-    
-    const placedBeads = Array.from(get(designState).selectedComponents.values()).filter(
-      (c) => c.type === 'bead'
+    const placed = new Map(get(designState).selectedComponents);
+    const removed = overflowing(template, placed, wristCircumference);
+    removed.forEach((id) => placed.delete(id));
+    braceletConfiguration.update(
+      (config) =>
+        config && {
+          ...config,
+          calculatedBeadCount: [...placed.values()].filter(({ type }) => type === 'bead').length
+        }
     );
-    return calculateBraceletBeads(config.wristCircumference, averageBeadDiameter(placedBeads));
+    setPlaced(placed);
+    if (removed.length) {
+      jewelryDesignerActions.setNotice({
+        level: 'info',
+        message:
+          removed.length === 1
+            ? 'חרוז אחד ליד הסוגר ירד, כדי שהצמיד יתאים למידה'
+            : `${removed.length === 2 ? 'שני' : removed.length} חרוזים ליד הסוגר ירדו, כדי שהצמיד יתאים למידה`
+      });
+    }
   },
 
-  // Get bracelet capacity status and overflow prevention info
-  getBraceletCapacityInfo: () => {
-    const config = get(braceletConfiguration);
-    const state = get(designState);
-    
-    if (!config) return null;
-    
-    const selectedBeads = Array.from(state.selectedComponents.values()).filter(c => c.type === 'bead');
-    const calculation = calculateBraceletBeads(
-      config.wristCircumference,
-      averageBeadDiameter(selectedBeads)
-    );
-    const components = get(availableComponents);
-    
-    return {
-      calculation,
-      selectedBeads,
-      capacityStatus: getBraceletCapacityStatus(selectedBeads, calculation.availableBeadSpace),
-      suggestions: selectedBeads.length > 0 ? 
-        generateBeadReductionSuggestions(
-          selectedBeads, 
-          components.filter(c => c.type === 'bead'), 
-          Math.max(0, calculateTotalBeadSpace(selectedBeads) - calculation.availableBeadSpace)
-        ) : []
-    };
-  },
-
-  // Validate if a bead can be added (for component selector)
-  canAddBead: (bead: JewelryComponent): { canAdd: boolean; warning?: string; error?: string } => {
+  /**
+   * Strings a name in letter beads in the middle of the bracelet, instead of the one that is
+   * there. An empty text takes it off. Gives the letters that have no bead.
+   */
+  writeName: (text: string): string[] => {
     const template = get(selectedTemplate);
-    if (!template?.isBracelet) return { canAdd: true };
-    
-    const state = get(designState);
-    const config = get(braceletConfiguration);
-    
-    if (!config) return { canAdd: false, error: 'לא נמצאו הגדרות הצמיד' };
-    
-    const currentBeads = Array.from(state.selectedComponents.values()).filter(c => c.type === 'bead');
-    const calculation = calculateBraceletBeads(
-      config.wristCircumference,
-      averageBeadDiameter(currentBeads)
+    if (!template || !isBracelet(template) || !get(braceletConfiguration)) return [];
+    const beads = new Map(
+      get(availableComponents)
+        .filter((component) => isLetterBeadComponent(component) && component.isActive)
+        .map((component) => [component.letterValue ?? component.name[0].toLowerCase(), component])
     );
-    const validation = validateBeadAddition(currentBeads, bead, calculation.availableBeadSpace);
+    const letters = [...text.trim()].map((letter) =>
+      letter === ' ' ? null : beads.get(beadLetter(letter))
+    );
+    const missing = [...text.trim()].filter((_, i) => letters[i] === undefined);
 
-    if (!validation.isValid) {
-      return { canAdd: false, error: validation.errors[0] };
+    const bare: Placed = new Map();
+    for (const [id, component] of get(designState).selectedComponents) {
+      if (!isLetterBeadComponent(component)) bare.set(id, component);
+      else if (underLetters.has(id)) bare.set(id, underLetters.get(id)!);
+    }
+    const known = letters.filter((letter) => letter !== undefined);
+    const placed = withLetters(template, bare, wristNow(), known, readsFromLeft(text));
+    underLetters = new Map([...bare].filter(([id]) => isLetterBeadComponent(placed.get(id))));
+    // Where a longer name was and nothing had been before, the beads next to it go on.
+    for (const [id, component] of get(designState).selectedComponents) {
+      if (!isLetterBeadComponent(component) || placed.has(id)) continue;
+      const next = beadBeside(template, placed, id);
+      if (next && fitsAt(placed, id, next, wristNow())) placed.set(id, next);
     }
 
-    if (validation.warnings.length > 0) {
-      return { canAdd: true, warning: validation.warnings[0] };
-    }
-    
-    return { canAdd: true };
+    braceletConfiguration.update((config) => config && { ...config, customText: text });
+    setPlaced(placed);
+    return missing;
   },
 
   // Reset actions
   resetDesign: () => {
     selectedTemplate.set(null);
     braceletConfiguration.set(null);
-    braceletCalculationResult.set(null);
     designState.set({
       templateId: '',
       selectedComponents: new Map(),
@@ -723,15 +356,6 @@ export const jewelryDesignerActions = {
       }
     });
     currentStep.set(DesignStep.WELCOME);
-  },
-
-  // Error handling
-  setError: (error: JewelryDesignerError) => {
-    designerError.set(error);
-  },
-
-  clearError: () => {
-    designerError.set(null);
   },
 
   // Soft, inline feedback. Auto-dismisses so it never sticks around.
@@ -749,22 +373,6 @@ export const jewelryDesignerActions = {
     designerNotice.set(null);
   },
 
-  setTemplateLoadError: (error: JewelryDesignerError) => {
-    templateLoadError.set(error);
-  },
-
-  clearTemplateLoadError: () => {
-    templateLoadError.set(null);
-  },
-
-  setComponentLoadError: (error: JewelryDesignerError) => {
-    componentLoadError.set(error);
-  },
-
-  clearComponentLoadError: () => {
-    componentLoadError.set(null);
-  },
-
   // Local storage persistence
   saveToLocalStorage: () => {
     if (!browser) return;
@@ -775,8 +383,8 @@ export const jewelryDesignerActions = {
       const step = get(currentStep);
       const braceletConfig = get(braceletConfiguration);
 
-      // Only save if there's meaningful data
-      if (!template && state.selectedComponents.size === 0) {
+      // Only save if there's meaningful data. A design that was ordered is done with.
+      if ((!template && state.selectedComponents.size === 0) || step === DesignStep.SUCCESS) {
         return;
       }
 
@@ -804,8 +412,7 @@ export const jewelryDesignerActions = {
         timestamp: new Date().toISOString()
       };
 
-      localStorage.setItem('jewelry-designer-state', JSON.stringify(saveData));
-      localStorage.setItem('jewelry-designer-last-save', new Date().toISOString());
+      localStorage.setItem(SAVED_DESIGN, JSON.stringify(saveData));
       saveFailed.set(false);
     } catch (error) {
       console.error('Failed to save to localStorage:', error);
@@ -828,12 +435,11 @@ export const jewelryDesignerActions = {
     if (!browser) return { restored: false };
 
     const discard = () => {
-      localStorage.removeItem('jewelry-designer-state');
-      localStorage.removeItem('jewelry-designer-last-save');
+      localStorage.removeItem(SAVED_DESIGN);
     };
 
     try {
-      const saved = localStorage.getItem('jewelry-designer-state');
+      const saved = localStorage.getItem(SAVED_DESIGN);
       if (!saved) return { restored: false };
 
       const saveData = JSON.parse(saved);
@@ -847,7 +453,7 @@ export const jewelryDesignerActions = {
       const savedTime = new Date(saveData.timestamp);
       const hoursDiff = (Date.now() - savedTime.getTime()) / (1000 * 60 * 60);
 
-      if (hoursDiff > SAVE_MAX_AGE_HOURS) {
+      if (hoursDiff > SAVED_FOR_HOURS) {
         discard();
         return { restored: false };
       }
@@ -879,7 +485,9 @@ export const jewelryDesignerActions = {
         saveData.designState?.selectedComponents ?? [];
 
       const keptEntries = savedEntries.filter(
-        ([positionId, component]) => validPositionIds.has(positionId) && component?.id
+        ([positionId, component]) =>
+          (validPositionIds.has(positionId) || (template.isBracelet && isExtraSlot(positionId))) &&
+          component?.id
       );
       const droppedCount = savedEntries.length - keptEntries.length;
 
@@ -907,13 +515,14 @@ export const jewelryDesignerActions = {
         braceletConfiguration.set(saveData.braceletConfiguration);
       }
 
-      // Never restore into SUCCESS — that order is already sent.
+      // Never restore into SUCCESS — that order is already sent. The order form opens over the
+      // page, so a customer who comes back sees her design first.
       if (saveData.currentStep && saveData.currentStep !== DesignStep.SUCCESS) {
-        currentStep.set(saveData.currentStep);
+        currentStep.set(
+          saveData.currentStep === DesignStep.ORDER ? DesignStep.PREVIEW : saveData.currentStep
+        );
       }
 
-      hasRecoveredSession.set(true);
-      recoveryTimestamp.set(savedTime);
 
       return { restored: true, droppedCount };
     } catch (error) {
@@ -926,46 +535,11 @@ export const jewelryDesignerActions = {
   clearLocalStorage: () => {
     if (!browser) return;
     try {
-      localStorage.removeItem('jewelry-designer-state');
-      localStorage.removeItem('jewelry-designer-last-save');
+      localStorage.removeItem(SAVED_DESIGN);
     } catch (error) {
       console.error('Failed to clear localStorage:', error);
     }
   },
-
-  // Get last save timestamp
-  getLastSaveTime: (): Date | null => {
-    if (!browser) return null;
-    try {
-      const lastSave = localStorage.getItem('jewelry-designer-last-save');
-      return lastSave ? new Date(lastSave) : null;
-    } catch (error) {
-      return null;
-    }
-  },
-
-  // Check if there's a saved session available
-  hasSavedSession: (): boolean => {
-    if (!browser) return false;
-    try {
-      const saved = localStorage.getItem('jewelry-designer-state');
-      if (!saved) return false;
-
-      const saveData = JSON.parse(saved);
-      const savedTime = new Date(saveData.timestamp);
-      const hoursDiff = (Date.now() - savedTime.getTime()) / (1000 * 60 * 60);
-
-      return hoursDiff <= SAVE_MAX_AGE_HOURS;
-    } catch (error) {
-      return false;
-    }
-  },
-
-  // Dismiss recovery notification
-  dismissRecoveryNotification: () => {
-    hasRecoveredSession.set(false);
-    recoveryTimestamp.set(null);
-  }
 };
 
 // Auto-save functionality with debouncing.

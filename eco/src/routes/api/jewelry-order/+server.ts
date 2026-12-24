@@ -1,182 +1,126 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { readEmail, readText } from '$lib/server/forms';
+import { addEntry, hasStrapiToken, STRAPI_URL, strapiHeaders } from '$lib/server/strapi';
 import { sendTelegramMessage, sendTelegramPhoto } from '$lib/server/telegram';
-import { STRAPI_URL, strapiHeaders } from '$lib/server/strapi';
 
-function dataUrlToBlob(dataUrl: string): Blob | null {
-	try {
-		const [meta, base64] = dataUrl.split(',');
-		if (!base64) return null;
-		const mime = /data:(image\/[a-zA-Z+]+);base64/.exec(meta)?.[1] || 'image/png';
-		const bytes = atob(base64);
-		const arr = new Uint8Array(bytes.length);
-		for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
-		return new Blob([arr], { type: mime });
-	} catch (e) {
-		console.error('Failed to convert dataUrl to blob:', e);
-		return null;
-	}
+/**
+ * An order from the jewelry designer: saved in Strapi with the picture of the design, and
+ * told to Barbi in Telegram. As in `/api/order`, each of the two is tried whatever happens
+ * to the other, and the order has arrived when one of them worked.
+ */
+
+const COLLECTION = 'custom-jewelry-orders';
+const PATIENCE_MS = 10_000;
+const MAX_LINES = 80;
+
+function readPicture(value: unknown): Blob | null {
+	const [, type, base64] =
+		/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(typeof value === 'string' ? value : '') ??
+		[];
+	return base64 ? new Blob([Buffer.from(base64, 'base64')], { type }) : null;
 }
 
-async function uploadAndLinkImage(blob: Blob, filename: string, orderId: number | string) {
-	const fd = new FormData();
-	fd.append('files', blob, filename);
+/** An outdated token is refused even where none is needed, see `addEntry`. */
+async function ask(path: string, options: RequestInit, type: Record<string, string> = {}) {
+	const send = (headers: HeadersInit) =>
+		fetch(`${STRAPI_URL}/api/${path}`, {
+			...options,
+			headers,
+			signal: AbortSignal.timeout(PATIENCE_MS)
+		});
+	const response = await send(strapiHeaders(type));
+	const answer = response.status === 401 && hasStrapiToken() ? await send(type) : response;
+	if (!answer.ok) throw new Error(`Strapi answered ${answer.status} to ${path}`);
+	return answer.json();
+}
 
-	const uploadRes = await fetch(`${STRAPI_URL}/api/upload`, {
-		method: 'POST',
-		headers: strapiHeaders(),
-		body: fd
-	});
-
-	if (!uploadRes.ok) {
-		const body = await uploadRes.text();
-		console.error('Strapi upload failed:', uploadRes.status, body);
-		return { url: '', fileId: null as number | null };
-	}
-
-	const uploaded = await uploadRes.json();
-	const fileId: number | null = uploaded?.[0]?.id ?? null;
-	const url: string = uploaded?.[0]?.url || '';
-
-	if (!fileId) {
-		console.error('Strapi upload returned no file id:', uploaded);
-		return { url, fileId: null };
-	}
-
-	const linkRes = await fetch(`${STRAPI_URL}/api/custom-jewelry-orders/${orderId}`, {
-		method: 'PUT',
-		headers: strapiHeaders({ 'Content-Type': 'application/json' }),
-		body: JSON.stringify({ data: { design_preview: fileId } })
-	});
-
-	if (!linkRes.ok) {
-		const body = await linkRes.text();
-		console.error('Strapi link design_preview failed:', linkRes.status, body);
-	}
-
-	return { url, fileId };
+async function attach(picture: Blob, name: string, order: number) {
+	const form = new FormData();
+	form.append('files', picture, name);
+	const [file] = await ask('upload', { method: 'POST', body: form });
+	await ask(
+		`${COLLECTION}/${order}`,
+		{ method: 'PUT', body: JSON.stringify({ data: { design_preview: file.id } }) },
+		{ 'Content-Type': 'application/json' }
+	);
 }
 
 export const POST: RequestHandler = async ({ request }) => {
-	const data = await request.json();
-	const {
-		customerName,
-		customerPhone,
-		customerMessage,
-		customerEmail,
-		city,
-		street,
-		houseNumber,
-		apartment,
-		postalCode,
-		designConfiguration,
-		totalPrice,
-		previewImageBlob,
-		wristCircumference,
-		customText
-	} = data;
+	const data = await request.json().catch(() => null);
+	const name = readText(data?.customerName);
+	const phone = readText(data?.customerPhone, 40);
+	const design = data?.designConfiguration;
+	if (!name || !phone || !design || typeof design !== 'object') {
+		return json({ success: false, error: 'Invalid order' }, { status: 400 });
+	}
+	const message = readText(data.customerMessage);
+	const written = readText(data.customerEmail);
+	const email = readEmail(written);
+	const city = readText(data.city);
+	const street = readText(data.street);
+	const text = readText(data.customText);
+	const wrist = Number(data.wristCircumference) || 0;
+	const total = Number(data.totalPrice) || 0;
+	const template = readText(data.templateName) || readText(String(design.templateId ?? ''));
+	const pieces: string[] = Array.isArray(data.pieces)
+		? data.pieces
+				.slice(0, MAX_LINES)
+				.map((line: unknown) => readText(line, 120))
+				.filter(Boolean)
+		: [];
 
-	let orderId: number | string | null = null;
-	let imageUrl = '';
-	let strapiOk = false;
-	let strapiError: string | null = null;
-
-	// Step 1: Create the order in Strapi
-	try {
-		const orderPayload = {
-			data: {
-				customer_name: customerName,
-				customer_phone: customerPhone,
-				customer_message: customerMessage || '',
-				customer_email: customerEmail || '',
-				city: city || '',
-				street: street || '',
-				house_number: houseNumber || '',
-				apartment: apartment || '',
-				postal_code: postalCode || '',
-				design_configuration: designConfiguration,
-				total_price: totalPrice,
-				order_status: 'pending',
-				order_date: new Date().toISOString(),
-				...(wristCircumference && { wrist_circumference: wristCircumference }),
-				...(customText && { custom_text: customText })
-			}
-		};
-
-		const orderResponse = await fetch(`${STRAPI_URL}/api/custom-jewelry-orders`, {
-			method: 'POST',
-			headers: strapiHeaders({ 'Content-Type': 'application/json' }),
-			body: JSON.stringify(orderPayload)
-		});
-
-		if (!orderResponse.ok) {
-			strapiError = `Failed to create order: ${orderResponse.status} ${await orderResponse.text()}`;
-			console.error(strapiError);
-		} else {
-			const orderResult = await orderResponse.json();
-			orderId = orderResult?.data?.id ?? null;
-			strapiOk = !!orderId;
+	const order = await addEntry(COLLECTION, {
+		customer_name: name,
+		customer_phone: phone,
+		design_configuration: design,
+		total_price: total,
+		order_status: 'pending',
+		order_date: new Date().toISOString(),
+		...(message && { customer_message: message }),
+		...(email && { customer_email: email }),
+		...(city && { city }),
+		...(street && { street }),
+		...(wrist && { wrist_circumference: wrist }),
+		...(text && { custom_text: text })
+	}).then(
+		(id) => ({ id }),
+		(error) => {
+			console.error('Not saved in Strapi.', error);
+			return null;
 		}
-	} catch (e) {
-		strapiError = e instanceof Error ? e.message : 'Unknown Strapi error';
-		console.error('Strapi order create exception:', e);
-	}
+	);
 
-	// Step 2: Upload preview image and link to order (best-effort)
-	const imageBlob = previewImageBlob ? dataUrlToBlob(previewImageBlob) : null;
-	if (strapiOk && orderId && imageBlob) {
-		try {
-			const { url } = await uploadAndLinkImage(imageBlob, `design-preview-${orderId}.png`, orderId);
-			imageUrl = url;
-		} catch (e) {
-			console.error('Image upload/link exception:', e);
-		}
-	}
-
-	// Step 3: Telegram notification — independent of Strapi success so owner always gets notified
-	const templateName = designConfiguration?.templateId || 'לא צוין';
-	const componentsCount = designConfiguration?.components?.length || 0;
-
-	const addressLine = [street, houseNumber, apartment ? `דירה ${apartment}` : '', city, postalCode]
-		.filter(Boolean)
-		.join(', ');
-
-	const lines = [
-		'🎨 הזמנת תכשיט מותאם אישית חדשה!',
+	const picture = readPicture(data.previewImageBlob);
+	const file = `design-${order?.id ?? Date.now()}.${picture?.type.split('/')[1] ?? 'jpeg'}`;
+	const notice = [
+		`💎 יש לי הזמנה חדשה מהמעצבת מ-${name}`,
+		`טלפון ${phone}`,
+		...(written ? [`מייל ${written}`] : []),
+		...(street || city ? [`כתובת: ${[street, city].filter(Boolean).join(', ')}`] : []),
 		'',
-		`👤 שם: ${customerName}`,
-		`📱 טלפון: ${customerPhone}`,
-		customerEmail ? `✉️ אימייל: ${customerEmail}` : '',
-		addressLine ? `🏠 כתובת: ${addressLine}` : '',
-		`💰 סכום כולל: ₪${Number(totalPrice || 0).toFixed(2)}`,
+		`${template}, ₪${total}`,
+		...(wrist ? [`היקף יד: ${wrist} ס"מ`] : []),
+		...(text ? [`הכיתוב: ${text}`] : []),
+		...pieces.map((line) => `• ${line}`),
+		...(message ? ['', `הערות: ${message}`] : []),
 		'',
-		'📋 פרטי העיצוב:',
-		`• תבנית: ${templateName}`,
-		`• מספר רכיבים: ${componentsCount}`,
-		wristCircumference ? `• היקף פרק יד: ${wristCircumference} ס"מ` : '',
-		customText ? `• טקסט מותאם: ${customText}` : '',
-		customerMessage ? `\n💬 הודעה: ${customerMessage}` : '',
-		strapiOk && orderId
-			? `\n🔗 לצפייה בהזמנה: ${STRAPI_URL}/admin/content-manager/collectionType/api::custom-jewelry-order.custom-jewelry-order/${orderId}`
-			: `\n⚠️ הערה: שמירה ב-Strapi נכשלה — בדקי את הלוגים. (${strapiError ?? 'לא ידוע'})`
-	];
-	const telegramText = lines.filter((l) => l !== '').join('\n');
+		order
+			? `כדאי להיכנס ולבדוק בלינק ${STRAPI_URL}/admin/content-manager/collectionType/api::custom-jewelry-order.custom-jewelry-order/${order.id ?? ''}`
+			: '⚠️ הפרטים לא נשמרו באתר. כדאי לשמור את ההודעה הזו.'
+	].join('\n');
 
-	await sendTelegramMessage(telegramText);
-	if (imageBlob) {
-		await sendTelegramPhoto(
-			imageBlob,
-			`תצוגה מקדימה - הזמנה${orderId ? ' #' + orderId : ''}`,
-			`design-${orderId ?? Date.now()}.png`
-		);
+	const [told] = await Promise.all([
+		sendTelegramMessage(notice),
+		picture && sendTelegramPhoto(picture, `העיצוב של ${name}`, file),
+		picture &&
+			order?.id &&
+			attach(picture, file, order.id).catch((error) =>
+				console.error('The picture was not attached to the order.', error)
+			)
+	]);
+	if (!order && !told) {
+		return json({ success: false, error: 'The order did not arrive' }, { status: 502 });
 	}
-
-	if (!strapiOk) {
-		return json(
-			{ success: false, error: 'Failed to save order in Strapi', details: strapiError },
-			{ status: 500 }
-		);
-	}
-
-	return json({ success: true, orderId, imageUrl, message: 'Order created successfully' });
+	return json({ success: true });
 };

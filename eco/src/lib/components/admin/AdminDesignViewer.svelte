@@ -2,10 +2,10 @@
 	import { onMount } from 'svelte';
 	import { adminFetch, STRAPI_URL } from '$lib/stores/adminAuth';
 	import { prepareSvgForRendering } from '$lib/utils/svgSanitizer';
+	import { drawingAt, frameOf, isBracelet, RING, slotsOf, type Slot } from '$lib/utils/jewelLayout';
 	import type {
 		JewelryTemplate,
 		JewelryComponent,
-		TemplatePosition,
 		ComponentType,
 		SizeCategory
 	} from '$lib/types/jewelry';
@@ -42,29 +42,23 @@
 		return map;
 	});
 
-	const canvasWidth = $derived.by(() => {
-		const svg = template?.svgTemplate || '';
-		const m = svg.match(/viewBox=["']\s*[\d.]+\s+[\d.]+\s+([\d.]+)\s+([\d.]+)/);
-		return m ? parseFloat(m[1]) : 800;
-	});
-
-	const canvasHeight = $derived.by(() => {
-		const svg = template?.svgTemplate || '';
-		const m = svg.match(/viewBox=["']\s*[\d.]+\s+[\d.]+\s+[\d.]+\s+([\d.]+)/);
-		return m ? parseFloat(m[1]) : 600;
-	});
-
+	/** Everything is where the customer saw it, also beads beyond the places of the template. */
 	const placedItems = $derived.by(() => {
-		if (!template) return [] as Array<{ position: TemplatePosition; component: JewelryComponent }>;
-		return template.positions
-			.map((position) => {
-				const compId = componentIdByPosition.get(position.id);
-				if (!compId) return null;
-				const component = componentsById.get(compId);
-				if (!component) return null;
-				return { position, component };
-			})
-			.filter((x): x is { position: TemplatePosition; component: JewelryComponent } => x !== null);
+		if (!template) return [] as Array<{ position: Slot; component: JewelryComponent }>;
+		const placed = new Map<string, JewelryComponent>();
+		for (const [positionId, componentId] of componentIdByPosition) {
+			const component = componentsById.get(componentId);
+			if (component) placed.set(positionId, component);
+		}
+		return slotsOf(template, placed, wristCircumference || 17)
+			.filter(({ id }) => placed.has(id))
+			.map((position) => ({ position, component: placed.get(position.id)! }));
+	});
+	const viewBox = $derived.by(() => {
+		if (!template) return '0 0 500 500';
+		const { x, y, half } = frameOf(template);
+		const reach = half * 1.4;
+		return `${x - reach} ${y - reach} ${reach * 2} ${reach * 2}`;
 	});
 
 	const totalComponents = $derived(placedItems.length);
@@ -221,16 +215,21 @@
 			<div class="canvas-wrap">
 				<svg
 					class="canvas-svg"
-					viewBox="0 0 {canvasWidth} {canvasHeight}"
+					{viewBox}
 					xmlns="http://www.w3.org/2000/svg"
 					role="img"
 					aria-label="תצוגת קנבס של התכשיט"
 				>
-					<rect width="100%" height="100%" fill="#ffffff" />
-
-					<g class="template-layer">
-						{@html prepareSvgForRendering(template.svgTemplate)}
-					</g>
+					{#if isBracelet(template)}
+						<circle
+							cx={RING.x}
+							cy={RING.y}
+							r={RING.r}
+							fill="none"
+							stroke="#bf953f"
+							stroke-width="3"
+						/>
+					{/if}
 
 					<g class="components-layer">
 						{#each placedItems as item (item.position.id)}
@@ -240,7 +239,7 @@
 								class="component-marker"
 								class:selected={isSel}
 								class:hovered={isHov}
-								transform="translate({item.position.x}, {item.position.y})"
+								transform={drawingAt(item.position)}
 								role="button"
 								tabindex="0"
 								aria-label={`רכיב ${item.component.name}`}
@@ -258,17 +257,13 @@
 								{#if isSel || isHov}
 									<circle
 										class="halo"
-										cx="0"
-										cy="0"
-										r={item.position.size === 'large'
-											? 32
-											: item.position.size === 'medium'
-												? 22
-												: 16}
+										cx="10"
+										cy="10"
+										r="10"
 										fill="none"
 										stroke={isSel ? '#b38728' : '#bf953f'}
-										stroke-width="2"
-										stroke-dasharray={isSel ? '0' : '4 3'}
+										stroke-width="1.6"
+										stroke-dasharray={isSel ? '0' : '3 2'}
 									/>
 								{/if}
 							</g>
@@ -437,10 +432,6 @@
 		height: auto;
 		display: block;
 		max-height: 520px;
-	}
-
-	:global(.admin-canvas-card .template-layer) {
-		pointer-events: none;
 	}
 
 	.component-marker {
