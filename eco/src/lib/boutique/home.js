@@ -264,7 +264,7 @@ export async function mountHome(
 
 			// Right to left: the bow on the right goes back, the one on the left goes forward.
 			const arrows = [1, -1].map((side) => {
-				const arrow = bake(smallBow(M, { chev: side }));
+				const arrow = bake(smallBow(M, { chev: side, medal: tall }));
 				arrow.position.set(side * D.nav.x, D.nav.y, D.nav.z);
 				arrow.name = side > 0 ? 'prev' : 'next';
 				root.add(arrow);

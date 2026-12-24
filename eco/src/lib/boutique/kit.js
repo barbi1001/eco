@@ -481,7 +481,11 @@ export function bigBow(M, { W = 7, H = 2.3, D = 1.1 } = {}) {
 	G.add(letter);
 	return G;
 }
-export function smallBow(M, { s = 1, tails = true, chev = 0 } = {}) {
+/**
+ * `chev` draws an arrow on the knot, 1 pointing right and -1 left. `medal` swaps the knot
+ * for a dark button with a bold, bright arrow, which stays readable at the size of a phone.
+ */
+export function smallBow(M, { s = 1, tails = true, chev = 0, medal = false } = {}) {
 	const G = new THREE.Group();
 	for (const k of [1, -1]) {
 		G.add(
@@ -516,6 +520,11 @@ export function smallBow(M, { s = 1, tails = true, chev = 0 } = {}) {
 		);
 		if (tails) G.add(tail(M, k, 0.86));
 	}
+	if (medal) {
+		G.add(arrowMedal(M, chev));
+		G.scale.setScalar(s);
+		return G;
+	}
 	const kn = new THREE.SphereGeometry(0.31, 24, 16);
 	kn.scale(1, 1.05, 0.95);
 	paint(kn, (x, y) => barbGrad(y));
@@ -538,6 +547,29 @@ export function smallBow(M, { s = 1, tails = true, chev = 0 } = {}) {
 		G.add(p);
 	}
 	G.scale.setScalar(s);
+	return G;
+}
+/** The button in the middle of a bow that works as an arrow. */
+function arrowMedal(M, chev) {
+	const G = new THREE.Group();
+	const button = new THREE.SphereGeometry(0.46, 36, 20);
+	button.scale(1, 1, 0.42);
+	paint(button, (x, y) => mixc(K.wine, K.rasp, y));
+	const face = mesh(button, M.candyMix);
+	face.position.z = 0.32;
+	const ring = mesh(new THREE.TorusGeometry(0.46, 0.055, 10, 48), M.gold);
+	ring.position.z = 0.34;
+	G.add(face, ring);
+
+	const r = 0.062;
+	const tip = V(chev * 0.13, 0, 0.55);
+	for (const k of [1, -1]) {
+		const end = V(-chev * 0.09, k * 0.22, 0.51);
+		const arm = mesh(new THREE.CapsuleGeometry(r, tip.distanceTo(end), 6, 12), M.glow, false);
+		arm.position.copy(tip).lerp(end, 0.5);
+		arm.quaternion.setFromUnitVectors(V(0, 1), end.clone().sub(tip).normalize());
+		G.add(arm);
+	}
 	return G;
 }
 /* the bow from the real pearl set */
