@@ -17,21 +17,23 @@
 	import balloon from '$lib/img/shop/order-heart.webp';
 
 	/**
-	 * @typedef {{ id: string | number, name: string, image?: string, quantity: number,
-	 *   question?: string, price?: string, removable?: boolean }} Piece
-	 *   what the form is about; `question` is what its quantity answers, when that is not clear
+	 * @typedef {{ id: string | number, name: string, image?: string, whole?: boolean,
+	 *   quantity?: number, question?: string, detail?: string, price?: string, removable?: boolean }} Piece
+	 *   what the form is about; `question` is what its quantity answers, when that is not
+	 *   clear. Without a quantity there is just one of it. `whole` is for a picture that
+	 *   must not be cropped.
 	 * @typedef {{ name: string, phone: string, email: string, city: string, street: string,
 	 *   notes: string }} Contact
 	 *
 	 * @type {{
 	 *   onclose: () => void,
 	 *   pieces: Piece[],
-	 *   onchange: (id: Piece['id'], step: 1 | -1) => void,
+	 *   onchange?: (id: Piece['id'], step: 1 | -1) => void,
 	 *   piecesLabel: string,
 	 *   title: string,
 	 *   lead: string,
 	 *   fields: ('name' | 'phone' | 'city' | 'street' | 'email')[],
-	 *   notes: { key: 'teur' | 'sadna', placeholder: string },
+	 *   notes: { key: 'teur' | 'sadna' | 'design', placeholder: string },
 	 *   total?: string,
 	 *   action: { send: string, sending: string },
 	 *   send: (contact: Contact) => Promise<object | null>,
@@ -243,35 +245,38 @@
 			<div class="frame">
 				<section class="wall" aria-label={piecesLabel}>
 					<ul class="basket" class:single={pieces.length === 1}>
-						{#each pieces as { id, name, image, quantity, question, price, removable } (id)}
+						{#each pieces as { id, name, image, whole, quantity, question, detail, price, removable } (id)}
 							<li>
-								{#if image}<div class="photo"><img src={image} alt="" /></div>{/if}
+								{#if image}<div class="photo"><img class:whole src={image} alt="" /></div>{/if}
 								<div class="ticket">
 									<h3 class="shop-title">{name}</h3>
 									{#if question}<p class="question">{question}</p>{/if}
+									{#if detail}<p class="detail">{detail}</p>{/if}
 									<div class="row">
-										<div class="stepper" role="group" aria-label="{question ?? 'כמות:'} {name}">
-											<button type="button" onclick={() => onchange(id, 1)} aria-label="עוד אחד">
-												<svg viewBox="0 0 24 24" aria-hidden="true"
-													><path d="M5 12h14M12 5v14" /></svg
+										{#if quantity}
+											<div class="stepper" role="group" aria-label="{question ?? 'כמות:'} {name}">
+												<button type="button" onclick={() => onchange(id, 1)} aria-label="עוד אחד">
+													<svg viewBox="0 0 24 24" aria-hidden="true"
+														><path d="M5 12h14M12 5v14" /></svg
+													>
+												</button>
+												<span role="status">{quantity}</span>
+												<button
+													type="button"
+													onclick={() => onchange(id, -1)}
+													aria-label={quantity > 1 || !removable ? 'אחד פחות' : 'להסיר מההזמנה'}
+													aria-disabled={quantity === 1 && !removable}
 												>
-											</button>
-											<span role="status">{quantity}</span>
-											<button
-												type="button"
-												onclick={() => onchange(id, -1)}
-												aria-label={quantity > 1 || !removable ? 'אחד פחות' : 'להסיר מההזמנה'}
-												aria-disabled={quantity === 1 && !removable}
-											>
-												<svg viewBox="0 0 24 24" aria-hidden="true">
-													{#if quantity > 1 || !removable}
-														<path d="M5 12h14" />
-													{:else}
-														<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
-													{/if}
-												</svg>
-											</button>
-										</div>
+													<svg viewBox="0 0 24 24" aria-hidden="true">
+														{#if quantity > 1 || !removable}
+															<path d="M5 12h14" />
+														{:else}
+															<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
+														{/if}
+													</svg>
+												</button>
+											</div>
+										{/if}
 										{#if price}<span class="price">{price}</span>{/if}
 									</div>
 								</div>
@@ -542,6 +547,10 @@
 		border-radius: 0 12px 12px 0;
 		object-fit: cover;
 	}
+	.photo .whole {
+		background: #ffdbe7;
+		object-fit: contain;
+	}
 	.basket .ticket {
 		flex: 1;
 		min-width: 0;
@@ -555,6 +564,11 @@
 	.question {
 		margin: 4px 0 0;
 		font-weight: 600;
+	}
+	.detail {
+		margin: 4px 0 0;
+		font-size: 16px;
+		line-height: 1.4;
 	}
 	.row {
 		display: flex;
