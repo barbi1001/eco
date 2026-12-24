@@ -1,8 +1,18 @@
 ﻿<script>
 	let ìsStatic = import.meta.env.VITE_STATIC || undefined
 	import '../app.css';
+	import { page } from '$app/state';
+	import { ORIGIN } from '$lib/config/site.js';
+	import { DEFAULT, PUBLISHED, TRANSLATED, pathIn } from '$lib/i18n/languages.js';
+	import { i18n } from '$lib/i18n';
 	/** @type {{children?: import('svelte').Snippet}} */
 	let { children } = $props();
+
+	// The server writes these into the page; here they follow a change of language or page.
+	$effect(() => {
+		document.documentElement.lang = i18n.language;
+		document.documentElement.dir = i18n.direction;
+	});
   // NOTE: page options (prerender / trailingSlash) belong in +layout.js — they are
   // ignored here. See src/routes/+layout.js, which is the file SvelteKit reads.
 
@@ -10,6 +20,28 @@
 
 
 </script>
+
+<svelte:head>
+	<!-- A page that is only in Hebrew has one address, also when it is opened as /en/... -->
+	<link rel="canonical" href={ORIGIN + pathIn(i18n.language, page.url.pathname)} />
+	{#if !PUBLISHED.includes(i18n.language)}
+		<meta name="robots" content="noindex" />
+	{:else if TRANSLATED.has(page.route.id) && PUBLISHED.length > 1}
+		{#each PUBLISHED as language (language)}
+			<link
+				rel="alternate"
+				hreflang={language}
+				href={ORIGIN + pathIn(language, page.url.pathname)}
+			/>
+		{/each}
+		<link
+			rel="alternate"
+			hreflang="x-default"
+			href={ORIGIN + pathIn(DEFAULT, page.url.pathname)}
+		/>
+	{/if}
+</svelte:head>
+
 {@render children?.()}
 
 <style>

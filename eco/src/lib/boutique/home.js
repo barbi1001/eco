@@ -26,6 +26,7 @@ import {
 	tuft,
 	plinth,
 	nameplate,
+	lettersFor,
 	sprig,
 	bake
 } from './kit.js';
@@ -250,6 +251,7 @@ export async function mountHome(
 			sign.name = 'enter';
 			root.add(sign);
 			writeSign = sign.userData.write;
+			await lettersFor(category);
 			writeSign(category);
 			await breathe();
 
@@ -319,13 +321,18 @@ export async function mountHome(
 		setCategory(name, direction = 1) {
 			spin(direction);
 			clearTimeout(swap);
-			swap = setTimeout(() => {
+			const letters = lettersFor(name).catch(console.error);
+			const turn = setTimeout(async () => {
+				await letters;
+				if (swap !== turn) return;
 				writeSign(name);
 				stage.redraw();
 			}, 260);
+			swap = turn;
 		},
 		dispose() {
 			clearTimeout(swap);
+			swap = null;
 			stage.dispose();
 		}
 	};

@@ -1,8 +1,11 @@
 /** Small helpers shared by the shop pages. */
 
-/** @param {string} text  the message that waits in the chat for the visitor to send */
-export const whatsapp = (text) =>
-	`https://wa.me/972585171519?text=${encodeURIComponent(`היי ברבי, ${text}`)}`;
+/**
+ * @param {string} text  the message that waits in the chat for the visitor to send
+ * @param {string} hello  the greeting before it; `i18n.t.hello` on translated pages
+ */
+export const whatsapp = (text, hello = 'היי ברבי') =>
+	`https://wa.me/972585171519?text=${encodeURIComponent(`${hello}, ${text}`)}`;
 
 /**
  * The files to show for one Strapi media entry: a middle-sized photo and a small one,
