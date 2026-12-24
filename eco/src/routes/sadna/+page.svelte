@@ -1,4 +1,7 @@
 <script>
+    import { Head } from 'svead';
+    import { DEFAULT_DESCRIPTION, DEFAULT_TITLE } from '$lib/config/seo.js';
+
     let name = $state('');
     let phone = $state('');
     let message = $state('');
@@ -34,6 +37,12 @@
       }
     };
   </script>
+
+<Head
+	url="https://barbracha.vercel.app/sadna"
+	title={DEFAULT_TITLE}
+	description={DEFAULT_DESCRIPTION}
+/>
 
   <style>
     .gradient-bg {

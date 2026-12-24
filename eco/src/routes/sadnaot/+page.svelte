@@ -30,7 +30,7 @@
 <Head
 	title="סדנת עיצוב תכשיטים אישי בטבריה | ברבי עיצובים – צפון ישראל"
 	description="הצטרפי לסדנת עיצוב תכשיטים אישי בטבריה עם נוף פנורמי לכינרת. למדי ליצור תכשיט בהתאמה אישית בעבודת יד בסטודיו של ברבי, צפון ישראל. תאמי מפגש עוד היום!"
-	canonical="https://barbracha.vercel.app/sadnaot"
+	url="https://barbracha.vercel.app/sadnaot"
 	openGraph={{
 		title: 'סדנת עיצוב תכשיטים אישי בטבריה | ברבי עיצובים – צפון ישראל',
 		description:

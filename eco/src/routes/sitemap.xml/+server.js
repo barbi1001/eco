@@ -22,20 +22,26 @@ async function fetchCategories() {
   }
 }
 
+/** Pages that matter more, or change less, than the default. */
+const PAGES = {
+  '/bartikun': { changefreq: 'weekly', priority: 0.8 },
+  '/customjewelry': { changefreq: 'weekly', priority: 0.8 },
+  '/tachshit-ishi': { changefreq: 'weekly', priority: 0.9 },
+  '/sadnaot': { changefreq: 'weekly', priority: 0.8 },
+  '/sadna': { changefreq: 'monthly', priority: 0.6 },
+  '/pele': { changefreq: 'monthly', priority: 0.6 },
+  '/rikma': { changefreq: 'monthly', priority: 0.6 }
+};
+
 export const GET = async () => {
   const { categories, itemPairs } = await fetchCategories();
 
   return await sitemap.response({
     origin: 'https://barbracha.vercel.app',
-    additionalPaths: [
-      { path: '/bartikun', changefreq: 'weekly', priority: 0.8 },
-      { path: '/customjewelry', changefreq: 'weekly', priority: 0.8 },
-      { path: '/tachshit-ishi', changefreq: 'weekly', priority: 0.9 },
-      { path: '/sadnaot', changefreq: 'weekly', priority: 0.8 },
-      { path: '/sadna', changefreq: 'monthly', priority: 0.6 },
-      { path: '/pele', changefreq: 'monthly', priority: 0.6 },
-      { path: '/rikma', changefreq: 'monthly', priority: 0.6 }
-    ],
+    // The pages come from src/routes, so none of them has to be added by hand.
+    processPaths: (paths) => paths.map((entry) => ({ ...entry, ...PAGES[entry.path] })),
+    // Without this the whole sitemap fails, because nothing here lists the orders of /admin.
+    excludeRoutePatterns: ['^/admin', '^/dev-item-test'],
     paramValues: {
       '/[category]': categories.length ? categories : [['1']],
       '/[category]/[item]': itemPairs.length ? itemPairs : [['1', '7']]

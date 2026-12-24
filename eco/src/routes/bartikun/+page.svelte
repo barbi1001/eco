@@ -1,4 +1,10 @@
 
+<Head
+	url="https://barbracha.vercel.app/bartikun"
+	title={DEFAULT_TITLE}
+	description={DEFAULT_DESCRIPTION}
+/>
+
 <div id="starshine">
   {#each stars as star (star.top + star.left)}
     <div class="template shine {star.size}" style="top: {star.top}%; left: {star.left}%; animation-delay: {star.delay}s;"></div>
@@ -47,6 +53,8 @@
 <script>
   let dialogOpen = $state(false)
   import img from '$lib/img/imge.jpeg'
+  import { Head } from 'svead';
+  import { DEFAULT_DESCRIPTION, DEFAULT_TITLE } from '$lib/config/seo.js';
   	import { Drawer } from "vaul-svelte";
   let placeholder = "איזה בגד או בגדים לעצב לך?"
   let selected = $state([])

@@ -20,7 +20,7 @@
 <Head
 	title="{name} | BarB עיצוב אישי ואומנות בטבריה"
 	description="{name} בעבודת יד ובהתאמה אישית מהסטודיו של ברבי בטבריה."
-	canonical="https://barbracha.vercel.app/{category.id}"
+	url="https://barbracha.vercel.app/{category.id}"
 />
 
 {#key category.id}

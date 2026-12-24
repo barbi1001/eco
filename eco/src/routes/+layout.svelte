@@ -1,6 +1,7 @@
 ﻿<script>
 	let ìsStatic = import.meta.env.VITE_STATIC || undefined
 	import '../app.css';
+	import { DEFAULT_TITLE } from '$lib/config/seo.js';
 	/** @type {{children?: import('svelte').Snippet}} */
 	let { children } = $props();
   // NOTE: page options (prerender / trailingSlash) belong in +layout.js — they are
@@ -10,6 +11,12 @@
 
 
 </script>
+
+<svelte:head>
+	<!-- The title of a page that sets its own replaces this one. -->
+	<title>{DEFAULT_TITLE}</title>
+</svelte:head>
+
 {@render children?.()}
 
 <style>

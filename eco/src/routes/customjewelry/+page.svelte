@@ -140,7 +140,7 @@
 <Head
 	title="עיצוב תכשיטים אישי אונליין | ברבי עיצובים – טבריה, צפון ישראל"
 	description="עצבי תכשיט ייחודי בהתאמה אישית עם המעצבת האינטראקטיבית של ברבי עיצובים בטבריה. בחרי תבנית, התאימי רכיבים ויצרי צמיד או תכשיט מושלם – בסטודיו בצפון ישראל."
-	canonical="https://barbracha.vercel.app/customjewelry"
+	url="https://barbracha.vercel.app/customjewelry"
 	openGraph={{
 		title: 'עיצוב תכשיטים אישי אונליין | ברבי עיצובים – טבריה, צפון ישראל',
 		description:
