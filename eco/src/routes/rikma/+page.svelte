@@ -1,12 +1,11 @@
 <script>
-  import { PUBLIC_STRAPI_URL } from '$lib/config/strapi';
   import { DialogOverlay, DialogContent } from 'svelte-accessible-dialog';
  import { createForm } from "svelte-forms-lib";
     import * as yup from "yup";
     import "yup-phone";
-      import axios from 'axios';
   import { Head } from 'svead';
   import { DEFAULT_DESCRIPTION, DEFAULT_TITLE } from '$lib/config/seo.js';
+  import { post, whatsapp } from '$lib/comonents/shop/shop.js';
       
 let big2 = "244.393 -796.268 2164.344 2370.554" ;
 let big = "matrix(1, 0, 0, 1.537493, 0, -832.271973)";
@@ -51,9 +50,8 @@ start ()
   const close = () => {
     isOpen = false;
   };
-let data;
-let shgi = $state({st: false, msg: ""})
-    const { form, errors, handleChange, handleSubmit } = createForm({
+let failed = $state(false);
+    const { form, errors, isSubmitting, handleChange, handleSubmit } = createForm({
       initialValues: {
         name: "",
         email: "",
@@ -67,41 +65,17 @@ let shgi = $state({st: false, msg: ""})
           .string()
           .email()
       }),
-      onSubmit: values => {
-       const mail = $form.email.toLowerCase()
-  axios
-  .post(`${PUBLIC_STRAPI_URL}/api/rekamots`, {
-
-   "data": {  
-     name: $form.name,
-     email: mail,
-     phone: $form.phone,
-     teur: $form.teur
-   }
-    },
- {
-  headers: {
-        'Content-Type': 'application/json',
-            }})
-  .then(response => {
-          data = response.data;
- 
-   isOpen = false;
-   before = true;
-   
-              })
-  .catch(error => {
-      console.log(error);
-    shgi.st = true;
-    if (error.response === undefined){
-        shgi.msg = "השרת נרדם 😴, הערנו אותו, נבצע ניסיון חוזר";
-      //  handleSubmit();
-    } else {
-        shgi.msg = `${error.response.data.message}  ${error.response.data.statusCode} :טעות לעולם חוזרת, הנה הפרטים היבשים `
-    }
-          });
-
-          }
+      onSubmit: async ({ name, phone, email, teur }) => {
+        failed = false;
+        try {
+          await post('/api/rikma', { name, phone, email: email.toLowerCase(), notes: teur });
+          isOpen = false;
+          before = true;
+        } catch (error) {
+          console.error('The form was not sent', error);
+          failed = true;
+        }
+      }
     });
   </script>
 
@@ -163,14 +137,15 @@ let shgi = $state({st: false, msg: ""})
     class="textbox"
       id="teur"
       name="teur"
+      maxlength="230"
       bind:value={$form.teur}
     />
 
     <br>
-    <button onsubmit={handleSubmit} class="bt bg-barb text-bold text-cachol hover:text-sof p-4 rounded" type="submit">שליחת הטופס</button>
+    <button disabled={$isSubmitting} class="bt bg-barb text-bold text-cachol hover:text-sof p-4 rounded" type="submit">{$isSubmitting ? 'הטופס נשלח…' : 'שליחת הטופס'}</button>
   </form>
-{#if shgi.st == true}
-<p>{shgi.msg}</p>
+{#if failed}
+<p role="alert" class="bg-sof p-2 m-2 text-barb text-center max-w-xs">הטופס לא נשלח. אפשר לנסות שוב, או <a class="underline" href={whatsapp('רציתי להשאיר באתר פרטים לרקמה והטופס לא נשלח. אפשר להמשיך כאן?')}>לכתוב לברבי בוואטסאפ</a>.</p>
 {/if}
 </div>
 
