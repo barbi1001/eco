@@ -7,7 +7,7 @@ import seqPreprocessor from 'svelte-sequential-preprocessor';
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	kit: {
-		adapter: process.env.TAURI_PLATFORM ? adapterStatic() : adapterVercel(),
+		adapter: process.env.TAURI_PLATFORM ? adapterStatic() : adapterVercel({ runtime: 'nodejs22.x' }),
 		paths: {
 			base: process.env.TAURI_PLATFORM ? './' : '', // חשוב ל-Tauri
 		}
