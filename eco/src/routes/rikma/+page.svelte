@@ -5,6 +5,8 @@
     import * as yup from "yup";
     import "yup-phone";
       import axios from 'axios';
+  import { Head } from 'svead';
+  import { DEFAULT_DESCRIPTION, DEFAULT_TITLE } from '$lib/config/seo.js';
       
 let big2 = "244.393 -796.268 2164.344 2370.554" ;
 let big = "matrix(1, 0, 0, 1.537493, 0, -832.271973)";
@@ -51,7 +53,7 @@ start ()
   };
 let data;
 let shgi = $state({st: false, msg: ""})
-    const { form, errors, state, handleChange, handleSubmit } = createForm({
+    const { form, errors, handleChange, handleSubmit } = createForm({
       initialValues: {
         name: "",
         email: "",
@@ -102,6 +104,12 @@ let shgi = $state({st: false, msg: ""})
           }
     });
   </script>
+
+<Head
+	url="https://barbracha.vercel.app/rikma"
+	title={DEFAULT_TITLE}
+	description={DEFAULT_DESCRIPTION}
+/>
 
 
 <DialogOverlay {isOpen} onDismiss={close}>

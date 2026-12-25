@@ -2,6 +2,7 @@
 	let ìsStatic = import.meta.env.VITE_STATIC || undefined
 	import '../app.css';
 	import { page } from '$app/state';
+	import { DEFAULT_TITLE } from '$lib/config/seo.js';
 	import { ORIGIN } from '$lib/config/site.js';
 	import { DEFAULT, PUBLISHED, TRANSLATED, pathIn } from '$lib/i18n/languages.js';
 	import { i18n } from '$lib/i18n';
@@ -22,8 +23,8 @@
 </script>
 
 <svelte:head>
-	<!-- A page that is only in Hebrew has one address, also when it is opened as /en/... -->
-	<link rel="canonical" href={ORIGIN + pathIn(i18n.language, page.url.pathname)} />
+	<!-- The title of a page that sets its own replaces this one. -->
+	<title>{DEFAULT_TITLE}</title>
 	{#if !PUBLISHED.includes(i18n.language)}
 		<meta name="robots" content="noindex" />
 	{:else if TRANSLATED.has(page.route.id) && PUBLISHED.length > 1}

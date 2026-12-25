@@ -1,3 +1,14 @@
+<script>
+	import { Head } from 'svead';
+	import { DEFAULT_DESCRIPTION, DEFAULT_TITLE } from '$lib/config/seo.js';
+</script>
+
+<Head
+	url="https://barbracha.vercel.app/pele"
+	title={DEFAULT_TITLE}
+	description={DEFAULT_DESCRIPTION}
+/>
+
 <!--<svg id="svg2" viewBox="-200.093 -2895.328 1200 10000" version="1.1" width="100vw"  preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:bx="https://boxy-svg.com">
     <title id="title5179">Store Fronts</title>
     <defs id="defs4">
